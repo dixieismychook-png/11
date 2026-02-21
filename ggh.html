@@ -1,0 +1,2378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create Mod — Train Command Centre v2</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;600;700;900&display=swap');
+
+:root {
+  --bg:#07090c;--panel:#0b0f14;--panel2:#0f151c;--panel3:#131a23;
+  --border:#182230;--border2:#1e2d3d;--border3:#263848;
+  --blue:#08f;--blue2:#4af;--cyan:#0fc;--purple:#a5f;
+  --amber:#fa0;--orange:#f70;--white:#c8dce8;
+  --green:#0f8;--red:#f44;--yellow:#ff4;--teal:#0ef;
+  --text:#4a6a80;--text2:#7a9aaa;--textbright:#c8dce8;
+  --status-active:#0f8;--status-stopped:#f44;--status-transit:#fa0;--status-maint:#a5f;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;overflow:hidden;}
+
+body{
+  background:var(--bg);color:var(--textbright);
+  font-family:'Share Tech Mono',monospace;
+  display:flex;flex-direction:column;height:100vh;
+}
+
+/* scanlines + grid */
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.055) 2px,rgba(0,0,0,0.055) 4px);pointer-events:none;z-index:9999;}
+body::after{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(24,34,48,0.3) 1px,transparent 1px),linear-gradient(90deg,rgba(24,34,48,0.3) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+
+.app{position:relative;z-index:1;display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+
+/* ═══ HEADER ═══ */
+header{
+  padding:10px 20px;border-bottom:1px solid var(--border);
+  background:var(--panel);display:flex;align-items:center;justify-content:space-between;
+  flex-shrink:0;gap:16px;
+}
+.h-title{font-family:'Orbitron',sans-serif;font-size:.9rem;font-weight:900;letter-spacing:.22em;color:var(--cyan);text-shadow:0 0 18px rgba(0,255,204,.5);animation:flicker 9s infinite;}
+@keyframes flicker{0%,93%,95%,100%{opacity:1}94%{opacity:.6}}
+
+.h-clock{font-size:.65rem;letter-spacing:.15em;color:var(--text2);display:flex;flex-direction:column;align-items:flex-end;gap:2px;}
+.h-clock .time{color:var(--cyan);font-size:.75rem;}
+.h-clock .uptime{font-size:.55rem;color:var(--text);}
+
+.h-stats{display:flex;gap:14px;align-items:center;}
+.hstat{display:flex;flex-direction:column;align-items:center;gap:1px;}
+.hstat-val{font-family:'Orbitron',sans-serif;font-size:.75rem;font-weight:700;}
+.hstat-lbl{font-size:.48rem;letter-spacing:.15em;color:var(--text);text-transform:uppercase;}
+
+.status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 2.5s infinite;display:inline-block;margin-right:4px;}
+@keyframes blink{0%,85%,100%{opacity:1}90%{opacity:.15}}
+
+.alert-badge{background:var(--red);color:#fff;font-size:.5rem;padding:1px 5px;border-radius:10px;margin-left:4px;font-family:'Orbitron',sans-serif;font-weight:700;animation:alertPulse 1s infinite;}
+@keyframes alertPulse{0%,100%{opacity:1}50%{opacity:.5}}
+
+/* ═══ MAIN ═══ */
+.main{display:flex;flex:1;overflow:hidden;}
+
+/* ═══ SIDEBAR ═══ */
+.sidebar{width:280px;min-width:280px;border-right:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;overflow:hidden;}
+
+.tabs{display:flex;border-bottom:1px solid var(--border);}
+.tab{flex:1;padding:8px 4px;font-size:.55rem;letter-spacing:.12em;text-transform:uppercase;text-align:center;cursor:pointer;color:var(--text);border-bottom:2px solid transparent;transition:all .2s;background:none;border-top:none;border-left:none;border-right:none;font-family:'Share Tech Mono',monospace;}
+.tab:hover{color:var(--text2);}
+.tab.active{color:var(--cyan);border-bottom-color:var(--cyan);}
+.tab-badge{background:var(--red);color:#fff;font-size:.45rem;padding:1px 4px;border-radius:8px;margin-left:3px;}
+
+.tab-content{display:none;flex-direction:column;flex:1;overflow:hidden;padding:14px;}
+.tab-content.active{display:flex;}
+
+/* TRAINS TAB */
+.search-bar{margin-bottom:10px;}
+.search-bar input{width:100%;background:var(--panel2);border:1px solid var(--border2);color:var(--textbright);font-family:'Share Tech Mono',monospace;font-size:.68rem;padding:6px 10px;border-radius:3px;outline:none;}
+.search-bar input:focus{border-color:var(--cyan);}
+
+.form-section{border:1px solid var(--border2);border-radius:4px;padding:10px;margin-bottom:10px;background:var(--panel2);}
+.form-section-title{font-size:.55rem;letter-spacing:.2em;color:var(--text);text-transform:uppercase;margin-bottom:8px;}
+.form-row{display:flex;gap:6px;margin-bottom:6px;}
+.form-group{display:flex;flex-direction:column;gap:4px;flex:1;}
+.form-group label{font-size:.52rem;letter-spacing:.12em;color:var(--text2);text-transform:uppercase;}
+input[type=text],select{background:var(--panel3);border:1px solid var(--border2);color:var(--textbright);font-family:'Share Tech Mono',monospace;font-size:.68rem;padding:6px 8px;border-radius:3px;outline:none;width:100%;transition:border-color .2s;}
+input[type=text]:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 6px rgba(0,255,204,.12);}
+select option{background:#0b0f14;}
+
+.color-row{display:flex;gap:5px;flex-wrap:wrap;margin-top:2px;}
+.color-swatch{width:18px;height:18px;border-radius:3px;cursor:pointer;border:2px solid transparent;transition:all .15s;}
+.color-swatch.selected{border-color:#fff;transform:scale(1.2);}
+
+.train-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;}
+
+.train-card{background:var(--panel2);border:1px solid var(--border2);border-radius:4px;padding:8px 10px;cursor:pointer;transition:all .2s;position:relative;}
+.train-card:hover{border-color:var(--border3);}
+.train-card.selected{border-color:var(--cyan);background:rgba(0,255,204,.03);}
+.train-card.locked{opacity:.75;}
+
+.tc-header{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+.tc-color-bar{width:3px;height:28px;border-radius:2px;flex-shrink:0;}
+.tc-info{flex:1;min-width:0;}
+.tc-name{font-family:'Orbitron',sans-serif;font-size:.65rem;font-weight:700;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tc-name input{font-family:'Orbitron',sans-serif;font-size:.65rem;font-weight:700;background:transparent;border:none;border-bottom:1px solid var(--cyan);color:inherit;outline:none;width:100%;}
+.tc-meta{display:flex;gap:6px;align-items:center;margin-top:2px;}
+
+.badge{font-size:.48rem;padding:1px 5px;border-radius:2px;border:1px solid;text-transform:uppercase;letter-spacing:.08em;}
+.badge-pax{color:var(--blue2);border-color:var(--blue);background:rgba(0,136,255,.08);}
+.badge-cargo{color:var(--amber);border-color:var(--amber);background:rgba(255,170,0,.08);}
+.badge-status{font-size:.46rem;padding:1px 5px;border-radius:2px;border:1px solid;}
+.s-active{color:var(--green);border-color:var(--green);background:rgba(0,255,136,.06);}
+.s-stopped{color:var(--red);border-color:var(--red);background:rgba(255,68,68,.06);}
+.s-transit{color:var(--amber);border-color:var(--amber);background:rgba(255,170,0,.06);}
+.s-maint{color:var(--purple);border-color:var(--purple);background:rgba(170,85,255,.06);}
+
+.tc-loc{font-size:.58rem;color:var(--text2);margin-bottom:4px;}
+.tc-loc span{color:var(--text);}
+
+.tc-cargo-bar{height:3px;background:var(--border2);border-radius:2px;margin-bottom:4px;overflow:hidden;}
+.tc-cargo-fill{height:100%;border-radius:2px;transition:width .4s;}
+
+.tc-actions{display:flex;gap:4px;align-items:center;}
+.tc-actions .spacer{flex:1;}
+.icon-btn{background:none;border:1px solid var(--border2);color:var(--text2);font-size:.6rem;padding:3px 6px;border-radius:3px;cursor:pointer;transition:all .15s;font-family:'Share Tech Mono',monospace;}
+.icon-btn:hover{border-color:var(--text2);color:var(--textbright);}
+.icon-btn.danger:hover{border-color:var(--red);color:var(--red);}
+.icon-btn.locked-btn{color:var(--amber);border-color:var(--amber);}
+
+.priority-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+.p-high{background:var(--red);box-shadow:0 0 4px var(--red);}
+.p-normal{background:var(--amber);}
+.p-low{background:var(--text);}
+
+/* notes tooltip */
+.notes-area{margin-top:4px;font-size:.55rem;color:var(--text);font-style:italic;border-left:2px solid var(--border3);padding-left:5px;}
+
+/* ADD BUTTON */
+.btn-add{font-family:'Share Tech Mono',monospace;font-size:.65rem;letter-spacing:.12em;padding:7px;border-radius:3px;border:1px solid var(--cyan);cursor:pointer;text-transform:uppercase;transition:all .2s;width:100%;color:var(--cyan);background:rgba(0,255,204,.04);}
+.btn-add:hover{background:rgba(0,255,204,.1);box-shadow:0 0 10px rgba(0,255,204,.18);}
+
+/* ALERTS TAB */
+.alerts-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;}
+.alert-item{padding:8px 10px;border-radius:3px;border-left:3px solid;font-size:.6rem;line-height:1.5;}
+.alert-warn{border-color:var(--amber);background:rgba(255,170,0,.05);}
+.alert-err{border-color:var(--red);background:rgba(255,68,68,.05);}
+.alert-info{border-color:var(--blue);background:rgba(0,136,255,.05);}
+.alert-ok{border-color:var(--green);background:rgba(0,255,136,.05);}
+.alert-time{font-size:.52rem;color:var(--text);margin-top:2px;}
+.alert-title{color:var(--textbright);font-size:.62rem;margin-bottom:1px;}
+.no-alerts{text-align:center;color:var(--text);font-size:.6rem;padding:20px 0;line-height:2;}
+
+/* STATS TAB */
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}
+.stat-box{background:var(--panel2);border:1px solid var(--border2);border-radius:4px;padding:10px;text-align:center;}
+.stat-val{font-family:'Orbitron',sans-serif;font-size:1.2rem;font-weight:700;margin-bottom:2px;}
+.stat-lbl{font-size:.5rem;letter-spacing:.15em;color:var(--text);text-transform:uppercase;}
+.occupancy-row{margin-bottom:6px;}
+.occ-label{display:flex;justify-content:space-between;font-size:.55rem;color:var(--text2);margin-bottom:3px;}
+.occ-bar{height:5px;background:var(--border2);border-radius:3px;overflow:hidden;}
+.occ-fill{height:100%;border-radius:3px;transition:width .5s;}
+
+/* LOG TAB */
+.log-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:3px;}
+.log-item{font-size:.55rem;letter-spacing:.06em;padding:4px 6px;border-radius:2px;background:var(--panel2);border-left:2px solid var(--border3);color:var(--text2);line-height:1.4;}
+.log-time{color:var(--text);font-size:.5rem;}
+.log-move{border-left-color:var(--cyan);}
+.log-add{border-left-color:var(--green);}
+.log-remove{border-left-color:var(--red);}
+.log-alert{border-left-color:var(--amber);}
+.log-status{border-left-color:var(--purple);}
+.log-signal{border-left-color:var(--blue);}
+
+/* ═══ MAP ═══ */
+.map-area{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.map-toolbar{padding:7px 16px;border-bottom:1px solid var(--border);background:var(--panel);display:flex;gap:10px;align-items:center;flex-shrink:0;}
+.tool-btn{font-family:'Share Tech Mono',monospace;font-size:.58rem;letter-spacing:.1em;padding:4px 10px;border-radius:3px;border:1px solid var(--border2);background:var(--panel2);color:var(--text2);cursor:pointer;transition:all .15s;text-transform:uppercase;}
+.tool-btn:hover{border-color:var(--text2);color:var(--textbright);}
+.tool-btn.active{border-color:var(--cyan);color:var(--cyan);background:rgba(0,255,204,.06);}
+.tool-sep{width:1px;height:20px;background:var(--border);margin:0 2px;}
+.sim-speed{display:flex;align-items:center;gap:6px;font-size:.55rem;color:var(--text);}
+.sim-speed select{width:70px;padding:3px 5px;font-size:.58rem;}
+
+.map-scroll{flex:1;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:24px 20px;}
+
+.network{display:flex;flex-direction:column;align-items:center;width:100%;max-width:780px;gap:0;}
+
+/* nodes */
+.row{display:flex;align-items:center;justify-content:center;width:100%;}
+.spacer{flex:1;max-width:44px;}
+.section-tag{font-size:.5rem;letter-spacing:.18em;color:var(--text);padding:2px 8px;border:1px solid var(--border2);border-radius:2px;margin:0 3px;white-space:nowrap;}
+
+.node{display:flex;flex-direction:column;align-items:center;gap:3px;position:relative;}
+
+.node-signal{width:6px;height:6px;border-radius:50%;position:absolute;top:-8px;right:-4px;z-index:2;transition:all .3s;}
+.sig-green{background:var(--green);box-shadow:0 0 6px var(--green);}
+.sig-red{background:var(--red);box-shadow:0 0 6px var(--red);}
+.sig-yellow{background:var(--yellow);box-shadow:0 0 6px var(--yellow);}
+
+.node-box{
+  padding:9px 13px;border:1px solid;border-radius:4px;
+  font-family:'Orbitron',sans-serif;font-size:.68rem;font-weight:700;letter-spacing:.1em;
+  text-align:center;min-width:78px;cursor:pointer;transition:all .2s;user-select:none;position:relative;
+}
+.node-box:hover{transform:translateY(-2px);}
+.node-box.drop-target{animation:dropPulse .65s infinite alternate;cursor:crosshair;}
+@keyframes dropPulse{from{filter:brightness(1)}to{filter:brightness(1.7);box-shadow:0 0 24px currentColor;}}
+.node-box.signal-red{opacity:.55;}
+
+.node-label{font-size:.48rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text);text-align:center;}
+.trains-on-node{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;min-height:5px;max-width:220px;}
+
+.pax1-n{color:var(--blue2);border-color:var(--blue);box-shadow:0 0 8px rgba(0,136,255,.2);}
+.pax2-n{color:var(--cyan);border-color:var(--cyan);box-shadow:0 0 8px rgba(0,255,204,.2);}
+.pax3-n{color:var(--purple);border-color:var(--purple);box-shadow:0 0 8px rgba(170,85,255,.2);}
+.cgo1-n{color:var(--amber);border-color:var(--amber);box-shadow:0 0 8px rgba(255,170,0,.2);}
+.cgo2-n{color:var(--orange);border-color:var(--orange);box-shadow:0 0 8px rgba(255,119,0,.2);}
+.trunk-n{color:var(--white);border-color:var(--white);box-shadow:0 0 14px rgba(200,220,232,.3);min-width:110px;animation:trunkP 3.5s infinite;}
+@keyframes trunkP{0%,100%{box-shadow:0 0 14px rgba(200,220,232,.22)}50%{box-shadow:0 0 26px rgba(200,220,232,.5)}}
+.wh-n{color:var(--green);border-color:var(--green);box-shadow:0 0 8px rgba(0,255,136,.18);}
+.ext-n{color:var(--amber);border-color:rgba(255,170,0,.38);border-style:dashed;box-shadow:0 0 6px rgba(255,170,0,.1);}
+
+/* train chips */
+.train-chip{
+  font-size:.46rem;letter-spacing:.06em;padding:2px 5px;border-radius:2px;border:1px solid;
+  font-family:'Orbitron',sans-serif;font-weight:700;cursor:pointer;transition:all .15s;white-space:nowrap;
+  animation:chipIn .25s ease;position:relative;
+}
+@keyframes chipIn{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:scale(1)}}
+.chip-selected{box-shadow:0 0 10px currentColor;transform:scale(1.15) !important;}
+.chip-locked::after{content:'🔒';font-size:.4rem;margin-left:2px;}
+.chip-transit{animation:chipBlink .8s infinite;}
+@keyframes chipBlink{0%,100%{opacity:1}50%{opacity:.5}}
+
+/* wh/ext blocks */
+.wh-block{border:1px solid rgba(0,255,136,.28);border-radius:5px;padding:12px 14px;background:rgba(0,255,136,.015);text-align:center;}
+.ext-block{border:1px dashed rgba(255,170,0,.25);border-radius:5px;padding:12px 10px;background:rgba(255,170,0,.01);text-align:center;}
+.block-title{font-family:'Orbitron',sans-serif;font-size:.48rem;letter-spacing:.26em;opacity:.45;margin-bottom:8px;text-transform:uppercase;}
+.wh-block .block-title{color:var(--green);}
+.ext-block .block-title{color:var(--amber);}
+.bay-row{display:flex;gap:7px;justify-content:center;}
+
+/* ═══ MODALS ═══ */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:200;display:none;align-items:center;justify-content:center;backdrop-filter:blur(5px);}
+.modal-overlay.open{display:flex;}
+.modal{background:var(--panel);border:1px solid var(--border2);border-radius:6px;padding:22px;min-width:340px;max-width:440px;width:90%;box-shadow:0 0 50px rgba(0,255,204,.1);animation:modalIn .2s ease;}
+@keyframes modalIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+.modal-title{font-family:'Orbitron',sans-serif;font-size:.8rem;letter-spacing:.15em;color:var(--cyan);margin-bottom:10px;padding-bottom:9px;border-bottom:1px solid var(--border);}
+.modal-sub{font-size:.6rem;color:var(--text2);letter-spacing:.08em;margin-bottom:10px;}
+.location-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px;}
+.loc-btn{font-family:'Share Tech Mono',monospace;font-size:.6rem;letter-spacing:.07em;padding:7px 4px;border-radius:3px;border:1px solid var(--border2);background:var(--panel2);color:var(--text2);cursor:pointer;transition:all .15s;text-align:center;}
+.loc-btn:hover:not(.is-current){border-color:var(--cyan);color:var(--cyan);background:rgba(0,255,204,.06);}
+.loc-btn.chosen{border-color:var(--cyan);color:var(--cyan);background:rgba(0,255,204,.1);}
+.loc-btn.is-current{border-color:var(--text);color:var(--text);cursor:default;}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;}
+.btn-cancel{color:var(--text);border:1px solid var(--border2);background:transparent;font-family:'Share Tech Mono',monospace;font-size:.62rem;padding:6px 12px;border-radius:3px;cursor:pointer;}
+.btn-cancel:hover{color:var(--textbright);border-color:var(--text2);}
+.btn-confirm{color:var(--cyan);border:1px solid var(--cyan);background:rgba(0,255,204,.07);font-family:'Share Tech Mono',monospace;font-size:.62rem;padding:6px 12px;border-radius:3px;cursor:pointer;}
+.btn-confirm:hover{background:rgba(0,255,204,.14);}
+.btn-danger-modal{color:var(--red);border:1px solid var(--red);background:rgba(255,68,68,.06);font-family:'Share Tech Mono',monospace;font-size:.62rem;padding:6px 12px;border-radius:3px;cursor:pointer;}
+
+/* notes modal */
+.notes-textarea{width:100%;height:80px;background:var(--panel2);border:1px solid var(--border2);color:var(--textbright);font-family:'Share Tech Mono',monospace;font-size:.65rem;padding:8px;border-radius:3px;outline:none;resize:vertical;margin-bottom:10px;}
+.notes-textarea:focus{border-color:var(--cyan);}
+
+/* detail modal */
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
+.detail-item{background:var(--panel2);border:1px solid var(--border2);border-radius:3px;padding:8px;}
+.detail-lbl{font-size:.5rem;letter-spacing:.15em;color:var(--text);text-transform:uppercase;margin-bottom:3px;}
+.detail-val{font-size:.7rem;color:var(--textbright);}
+.cargo-slider-row{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+.cargo-slider-row label{font-size:.55rem;color:var(--text2);letter-spacing:.1em;white-space:nowrap;}
+input[type=range]{flex:1;accent-color:var(--cyan);}
+.cargo-val{font-size:.65rem;color:var(--cyan);min-width:32px;text-align:right;}
+.detail-status-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+.status-opt{font-family:'Share Tech Mono',monospace;font-size:.58rem;padding:5px 10px;border-radius:3px;border:1px solid var(--border2);background:var(--panel2);color:var(--text2);cursor:pointer;transition:all .15s;letter-spacing:.08em;}
+.status-opt:hover{border-color:var(--text2);color:var(--textbright);}
+.status-opt.sel-active{border-color:var(--green);color:var(--green);background:rgba(0,255,136,.07);}
+.status-opt.sel-stopped{border-color:var(--red);color:var(--red);background:rgba(255,68,68,.07);}
+.status-opt.sel-transit{border-color:var(--amber);color:var(--amber);background:rgba(255,170,0,.07);}
+.status-opt.sel-maint{border-color:var(--purple);color:var(--purple);background:rgba(170,85,255,.07);}
+.priority-row{display:flex;gap:6px;margin-bottom:10px;}
+.prio-btn{font-family:'Share Tech Mono',monospace;font-size:.58rem;padding:5px 10px;border-radius:3px;border:1px solid var(--border2);background:var(--panel2);color:var(--text2);cursor:pointer;transition:all .15s;}
+.prio-btn:hover{border-color:var(--text2);color:var(--textbright);}
+.prio-btn.sel-high{border-color:var(--red);color:var(--red);background:rgba(255,68,68,.07);}
+.prio-btn.sel-normal{border-color:var(--amber);color:var(--amber);background:rgba(255,170,0,.07);}
+.prio-btn.sel-low{border-color:var(--text);color:var(--text);}
+
+/* signal modal */
+.signal-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px;}
+.sig-btn{font-family:'Share Tech Mono',monospace;font-size:.6rem;letter-spacing:.07em;padding:8px 4px;border-radius:3px;border:1px solid var(--border2);background:var(--panel2);color:var(--text2);cursor:pointer;transition:all .15s;text-align:center;}
+.sig-btn:hover{border-color:var(--text2);}
+.sig-node-label{font-size:.52rem;color:var(--text);margin-bottom:4px;}
+.sig-controls{display:flex;gap:6px;justify-content:center;}
+.sig-opt{font-size:.58rem;padding:4px 10px;border-radius:3px;border:1px solid;cursor:pointer;font-family:'Share Tech Mono',monospace;transition:all .15s;}
+.sig-green-btn{color:var(--green);border-color:var(--green);}
+.sig-green-btn:hover,.sig-green-btn.active{background:rgba(0,255,136,.12);}
+.sig-red-btn{color:var(--red);border-color:var(--red);}
+.sig-red-btn:hover,.sig-red-btn.active{background:rgba(255,68,68,.12);}
+.sig-yellow-btn{color:var(--yellow);border-color:var(--yellow);}
+.sig-yellow-btn:hover,.sig-yellow-btn.active{background:rgba(255,255,68,.1);}
+
+/* instruction bar */
+.inst-bar{padding:5px 16px;border-top:1px solid var(--border);background:var(--panel);font-size:.52rem;letter-spacing:.09em;color:var(--text);display:flex;gap:16px;flex-wrap:wrap;flex-shrink:0;}
+.ik{padding:1px 5px;border:1px solid var(--border2);border-radius:2px;color:var(--text2);font-size:.5rem;margin-right:3px;}
+
+/* toast */
+.toast{position:fixed;bottom:50px;left:50%;transform:translateX(-50%) translateY(14px);background:var(--panel2);border:1px solid var(--cyan);color:var(--cyan);font-size:.6rem;letter-spacing:.1em;padding:6px 14px;border-radius:3px;box-shadow:0 0 16px rgba(0,255,204,.15);opacity:0;transition:all .25s;pointer-events:none;z-index:500;white-space:nowrap;}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* scrollbars */
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+
+/* bulk select */
+.train-card.bulk-sel{border-color:var(--purple);background:rgba(170,85,255,.04);}
+.bulk-bar{padding:7px 14px;background:rgba(170,85,255,.1);border:1px solid var(--purple);border-radius:3px;margin-bottom:8px;display:none;align-items:center;gap:8px;font-size:.6rem;}
+.bulk-bar.visible{display:flex;}
+.bulk-bar .bulk-count{color:var(--purple);font-family:'Orbitron',sans-serif;font-size:.65rem;font-weight:700;}
+
+/* sim indicator */
+.sim-indicator{font-size:.55rem;color:var(--amber);letter-spacing:.12em;animation:simBlink .9s infinite;}
+@keyframes simBlink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* path lines */
+.path-line {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  stroke-width: 3;
+  opacity: 0.85;
+}
+.path-line-reserved {
+  stroke-dasharray: 8 5;
+  animation: dashMove 0.6s linear infinite;
+}
+@keyframes dashMove { to { stroke-dashoffset: -26; } }
+.path-line-cleared {
+  opacity: 0.2;
+  stroke-dasharray: none;
+}
+.path-dot {
+  animation: dotPulse 0.8s infinite alternate;
+}
+@keyframes dotPulse {
+  from { r: 5; opacity: 1; }
+  to   { r: 8; opacity: 0.5; }
+}
+
+/* ═══ ROUTE PLANNING ═══ */
+.planning-mode-banner {
+  display: none; position: absolute; top: 0; left: 0; right: 0; z-index: 50;
+  background: rgba(170,85,255,0.18); border-bottom: 2px solid var(--purple);
+  padding: 7px 16px; font-family:'Orbitron',sans-serif; font-size:.65rem;
+  letter-spacing:.18em; color:var(--purple); text-align:center;
+  text-shadow:0 0 12px rgba(170,85,255,.5); animation:planBanner .8s infinite alternate;
+}
+@keyframes planBanner { from{opacity:.8} to{opacity:1} }
+.planning-mode-banner.visible { display:block; }
+
+.plan-route-card {
+  background:var(--panel2); border:1px solid var(--border2); border-radius:4px;
+  padding:9px 10px; margin-bottom:6px; border-left:3px solid; transition:all .2s;
+}
+.plan-route-card-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+.plan-route-name { font-family:'Orbitron',sans-serif; font-size:.63rem; font-weight:700; letter-spacing:.08em; }
+.plan-route-path { font-size:.55rem; color:var(--text2); letter-spacing:.06em; line-height:1.7; display:flex; flex-wrap:wrap; align-items:center; gap:2px; }
+.plan-route-hop { padding:2px 5px; border-radius:2px; border:1px solid; font-size:.52rem; display:inline-block; }
+.plan-route-hop.origin { opacity:.5; }
+.plan-route-hop.dest { font-weight:700; }
+.plan-route-warning { font-size:.52rem; color:var(--amber); margin-top:3px; }
+.plan-route-conflict { font-size:.52rem; color:var(--red); margin-top:3px; }
+
+.dispatch-bar {
+  display:none; padding:10px 14px;
+  background:rgba(170,85,255,0.07); border:1px solid rgba(170,85,255,.28);
+  border-radius:4px; margin-top:8px; gap:7px; flex-direction:column; align-items:center;
+}
+.dispatch-bar.visible { display:flex; }
+.dispatch-count { font-size:.58rem; color:var(--purple); letter-spacing:.12em; }
+
+.btn-dispatch-all {
+  width:100%; font-family:'Orbitron',sans-serif; font-size:.68rem; font-weight:700;
+  letter-spacing:.15em; padding:11px; border-radius:4px; border:2px solid var(--purple);
+  background:rgba(170,85,255,.1); color:var(--purple); cursor:pointer; transition:all .2s;
+  text-transform:uppercase; animation:dispatchGlow 1.4s infinite alternate;
+}
+@keyframes dispatchGlow { from{box-shadow:0 0 8px rgba(170,85,255,.2)} to{box-shadow:0 0 22px rgba(170,85,255,.55)} }
+.btn-dispatch-all:hover { background:rgba(170,85,255,.2); transform:scale(1.01); }
+.btn-cancel-all {
+  width:100%; font-family:'Share Tech Mono',monospace; font-size:.6rem;
+  letter-spacing:.1em; padding:6px; border-radius:3px; border:1px solid var(--border2);
+  background:transparent; color:var(--text2); cursor:pointer; transition:all .15s;
+}
+.btn-cancel-all:hover { border-color:var(--red); color:var(--red); }
+
+.path-line-ghost { stroke-dasharray:6 4; opacity:.5; animation:ghostDash .45s linear infinite; }
+@keyframes ghostDash { to{stroke-dashoffset:-20;} }
+
+.node-box.plan-target { animation:planTarget .5s infinite alternate; cursor:crosshair; }
+@keyframes planTarget {
+  from{filter:brightness(1);}
+  to{filter:brightness(1.8);box-shadow:0 0 24px var(--purple);outline:2px dashed var(--purple);outline-offset:3px;}
+}
+.node-box.plan-origin { outline:2px solid var(--purple); outline-offset:3px; box-shadow:0 0 16px rgba(170,85,255,.5) !important; }
+.node-box.plan-staged { outline:2px dashed; outline-offset:2px; }
+
+/* reserved signal overlay on node */
+.node-box.path-reserved {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+  animation: reservedPulse 0.5s infinite alternate;
+}
+@keyframes reservedPulse {
+  from { outline-color: rgba(255,68,68,0.6); }
+  to   { outline-color: rgba(255,68,68,1); box-shadow: 0 0 18px rgba(255,68,68,0.5); }
+}
+/* active train position on node */
+.node-box.train-here {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+  box-shadow: 0 0 20px rgba(0,255,204,0.5) !important;
+}
+/* path panel */
+.path-panel {
+  background: var(--panel2);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  font-size: .56rem;
+  line-height: 1.6;
+}
+.path-panel-title {
+  font-family: 'Orbitron', sans-serif;
+  font-size: .6rem;
+  letter-spacing: .1em;
+  margin-bottom: 4px;
+}
+.path-step { display: flex; align-items: center; gap: 4px; }
+.path-step-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.step-done  { background: var(--green); }
+.step-active{ background: var(--cyan); animation: dotPulse2 .6s infinite alternate; }
+.step-pending{ background: var(--red); opacity: 0.6; }
+@keyframes dotPulse2 { from{transform:scale(1)} to{transform:scale(1.6)} }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- HEADER -->
+<header>
+  <div class="h-title">TRAIN COMMAND CENTRE</div>
+  <div class="h-stats">
+    <div class="hstat"><div class="hstat-val" id="hTotalTrains" style="color:var(--cyan)">0</div><div class="hstat-lbl">Trains</div></div>
+    <div class="hstat"><div class="hstat-val" id="hActive" style="color:var(--green)">0</div><div class="hstat-lbl">Active</div></div>
+    <div class="hstat"><div class="hstat-val" id="hInTransit" style="color:var(--amber)">0</div><div class="hstat-lbl">Transit</div></div>
+    <div class="hstat"><div class="hstat-val" id="hAlerts" style="color:var(--red)">0</div><div class="hstat-lbl">Alerts</div></div>
+    <div class="hstat"><div class="hstat-val" id="hOcc" style="color:var(--purple)">0%</div><div class="hstat-lbl">Occ.</div></div>
+  </div>
+  <div class="h-clock">
+    <div class="time" id="clockTime">00:00:00</div>
+    <div class="uptime" id="uptimeEl">UPTIME: 00:00:00</div>
+  </div>
+</header>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('trains')" id="tab-trains">Trains</button>
+      <button class="tab" onclick="switchTab('alerts')" id="tab-alerts">Alerts<span class="tab-badge" id="alertBadge" style="display:none">0</span></button>
+      <button class="tab" onclick="switchTab('stats')" id="tab-stats">Stats</button>
+      <button class="tab" onclick="switchTab('log')" id="tab-log">Log</button>
+    </div>
+
+    <!-- TRAINS TAB -->
+    <div class="tab-content active" id="tc-trains">
+      <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="Search trains..." oninput="renderAll()">
+      </div>
+
+      <!-- bulk bar -->
+      <div class="bulk-bar" id="bulkBar">
+        <span class="bulk-count" id="bulkCount">0</span>
+        <span style="color:var(--text2)">selected</span>
+        <button class="icon-btn" onclick="openBulkMove()" style="color:var(--purple);border-color:var(--purple);">BULK MOVE</button>
+        <button class="icon-btn danger" onclick="bulkRemove()">REMOVE ALL</button>
+        <button class="icon-btn" onclick="clearBulk()">✕</button>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Add New Train</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Name</label>
+            <input type="text" id="trainNameInput" placeholder="Iron Express" maxlength="14">
+          </div>
+          <div class="form-group" style="max-width:90px;">
+            <label>Type</label>
+            <select id="trainTypeInput">
+              <option value="pax">PAX</option>
+              <option value="cargo">CGO</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Location</label>
+            <select id="trainLocInput">
+              <option>PAX-1</option><option>PAX-2</option><option>PAX-3</option>
+              <option>CGO-1</option><option>CGO-2</option><option>TRUNK</option>
+              <option>WH-1</option><option>WH-2</option><option>WH-3</option><option>WH-4</option>
+              <option>EXT-1</option><option>EXT-2</option>
+            </select>
+          </div>
+          <div class="form-group" style="max-width:90px;">
+            <label>Priority</label>
+            <select id="trainPrioInput">
+              <option value="normal">Normal</option>
+              <option value="high">High</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:8px;">
+          <label>Colour</label>
+          <div class="color-row" id="colorRow"></div>
+        </div>
+        <button class="btn-add" onclick="addTrain()">+ Add Train  [Enter]</button>
+      </div>
+
+      <div class="train-list" id="trainList">
+        <div style="font-size:.6rem;color:var(--text);text-align:center;padding:16px 0;line-height:2;">No trains yet.<br>Add one above.</div>
+      </div>
+      <div id="journeyPanel" style="margin-top:8px;display:none;">
+        <div class="sidebar-section-title" style="margin-bottom:6px;">Active Journeys</div>
+        <div id="journeyList"></div>
+      </div>
+
+      <!-- PLANNED ROUTES PANEL -->
+      <div id="planPanel" style="display:none;margin-top:8px;">
+        <div class="sidebar-section-title" style="margin-bottom:6px;color:var(--purple);border-color:rgba(170,85,255,.3);">⬡ Planned Routes</div>
+        <div id="planList"></div>
+        <div class="dispatch-bar" id="dispatchBar">
+          <div class="dispatch-count" id="dispatchCount">0 routes staged</div>
+          <button class="btn-dispatch-all" onclick="dispatchAllRoutes()">⚡ DISPATCH ALL</button>
+          <button class="btn-cancel-all" onclick="cancelAllPlanned()">✕ Cancel All Routes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ALERTS TAB -->
+    <div class="tab-content" id="tc-alerts">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="font-size:.6rem;color:var(--text2);letter-spacing:.12em;">NETWORK ALERTS</div>
+        <button class="icon-btn" onclick="clearAlerts()">CLEAR ALL</button>
+      </div>
+      <div class="alerts-list" id="alertsList">
+        <div class="no-alerts">No alerts.<br><span style="color:var(--green)">● All systems nominal</span></div>
+      </div>
+    </div>
+
+    <!-- STATS TAB -->
+    <div class="tab-content" id="tc-stats">
+      <div style="font-size:.55rem;color:var(--text2);letter-spacing:.15em;margin-bottom:10px;text-transform:uppercase;">Network Statistics</div>
+      <div class="stats-grid" id="statsGrid"></div>
+      <div style="font-size:.55rem;color:var(--text2);letter-spacing:.12em;margin-bottom:8px;text-transform:uppercase;">Zone Occupancy</div>
+      <div id="occupancyBars"></div>
+      <div style="font-size:.55rem;color:var(--text2);letter-spacing:.12em;margin:10px 0 6px;text-transform:uppercase;">Cargo Load Overview</div>
+      <div id="cargoOverview" style="font-size:.58rem;color:var(--text);"></div>
+    </div>
+
+    <!-- LOG TAB -->
+    <div class="tab-content" id="tc-log">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="font-size:.6rem;color:var(--text2);letter-spacing:.12em;">ACTIVITY LOG</div>
+        <button class="icon-btn" onclick="clearLog()">CLEAR</button>
+      </div>
+      <div class="log-list" id="logList">
+        <div style="font-size:.58rem;color:var(--text);text-align:center;padding:12px 0;">Log is empty.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAP -->
+  <div class="map-area">
+    <div class="map-toolbar">
+      <button class="tool-btn" id="btnSave" onclick="saveState()">💾 SAVE</button>
+      <button class="tool-btn" id="btnLoad" onclick="loadState()">📂 LOAD</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" id="btnPlanMode" onclick="togglePlanningMode()">⬡ PLAN ROUTES</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" onclick="openSignalModal()">🚦 SIGNALS</button>
+      <button class="tool-btn active" id="btnAutoSig" onclick="toggleAutoSignaling()" title="When ON: signals auto-update based on train positions">⚡ AUTO-SIG</button>
+      <button class="tool-btn" onclick="toggleEmergency()" id="btnEmerg">🚨 EMERG STOP</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" id="btnSim" onclick="toggleSim()">▶ AUTO-SIM</button>
+      <div class="sim-speed">
+        Speed:
+        <select id="simSpeed" style="width:60px;font-size:.55rem;">
+          <option value="8000">Slow</option>
+          <option value="4000" selected>Med</option>
+          <option value="2000">Fast</option>
+          <option value="800">Turbo</option>
+        </select>
+      </div>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" onclick="clearAllTrains()">🗑 CLEAR ALL</button>
+      <div style="flex:1"></div>
+      <div id="simIndicator" class="sim-indicator" style="display:none;">◉ SIMULATION RUNNING</div>
+    </div>
+
+    <div class="map-scroll" style="position:relative;">
+      <div class="planning-mode-banner" id="planBanner">⬡ ROUTE PLANNING MODE — Select a train, then click a destination node. Plan multiple routes, then DISPATCH ALL.</div>
+      <svg id="pathSvg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:10;" overflow="visible"></svg>
+      <div class="network">
+
+        <!-- External lines -->
+        <div class="row" style="gap:4px;">
+          <div class="spacer"></div>
+          <div class="section-tag" style="color:var(--blue2);border-color:rgba(0,136,255,.2);">Passenger</div>
+          <div class="node">
+            <div class="node-signal sig-green" id="sig-PAX-1"></div>
+            <div class="node-box pax1-n" id="node-PAX-1" data-loc="PAX-1" onclick="nodeClick('PAX-1')">PAX-1</div>
+            <div class="node-label">Passenger</div>
+            <div class="trains-on-node" id="trains-PAX-1"></div>
+          </div>
+          <div class="spacer"></div>
+          <div class="node">
+            <div class="node-signal sig-green" id="sig-PAX-2"></div>
+            <div class="node-box pax2-n" id="node-PAX-2" data-loc="PAX-2" onclick="nodeClick('PAX-2')">PAX-2</div>
+            <div class="node-label">Passenger</div>
+            <div class="trains-on-node" id="trains-PAX-2"></div>
+          </div>
+          <div class="spacer"></div>
+          <div class="node">
+            <div class="node-signal sig-green" id="sig-PAX-3"></div>
+            <div class="node-box pax3-n" id="node-PAX-3" data-loc="PAX-3" onclick="nodeClick('PAX-3')">PAX-3</div>
+            <div class="node-label">Passenger</div>
+            <div class="trains-on-node" id="trains-PAX-3"></div>
+          </div>
+          <div class="spacer"></div>
+          <div class="section-tag" style="color:var(--amber);border-color:rgba(255,170,0,.2);">Cargo</div>
+          <div class="node">
+            <div class="node-signal sig-green" id="sig-CGO-1"></div>
+            <div class="node-box cgo1-n" id="node-CGO-1" data-loc="CGO-1" onclick="nodeClick('CGO-1')">CGO-1</div>
+            <div class="node-label">Cargo</div>
+            <div class="trains-on-node" id="trains-CGO-1"></div>
+          </div>
+          <div class="spacer"></div>
+          <div class="node">
+            <div class="node-signal sig-green" id="sig-CGO-2"></div>
+            <div class="node-box cgo2-n" id="node-CGO-2" data-loc="CGO-2" onclick="nodeClick('CGO-2')">CGO-2</div>
+            <div class="node-label">Cargo</div>
+            <div class="trains-on-node" id="trains-CGO-2"></div>
+          </div>
+          <div class="spacer"></div>
+        </div>
+
+        <!-- interconnect drops -->
+        <div class="row" style="height:36px;position:relative;width:80%;">
+          <div style="position:absolute;top:50%;left:0;right:0;height:2px;background:linear-gradient(to right,rgba(0,136,255,.45),rgba(0,255,204,.45),rgba(170,85,255,.45),rgba(255,170,0,.45),rgba(255,119,0,.45));"></div>
+          <div style="position:absolute;top:0;left:14%;width:2px;height:50%;background:var(--blue2);"></div>
+          <div style="position:absolute;top:0;left:30%;width:2px;height:50%;background:var(--cyan);"></div>
+          <div style="position:absolute;top:0;left:50%;width:2px;height:50%;background:var(--purple);"></div>
+          <div style="position:absolute;top:0;left:70%;width:2px;height:50%;background:var(--amber);"></div>
+          <div style="position:absolute;top:0;left:86%;width:2px;height:50%;background:var(--orange);"></div>
+          <div style="position:absolute;top:50%;left:50%;width:2px;height:50%;background:rgba(200,220,232,.5);transform:translateX(-50%);"></div>
+        </div>
+
+        <div class="row" style="margin-bottom:1px;">
+          <div class="section-tag" style="color:var(--white);border-color:rgba(200,220,232,.1);font-size:.46rem;">← Lines interconnect naturally →</div>
+        </div>
+
+        <!-- TRUNK -->
+        <div class="row">
+          <div class="node">
+            <div class="node-signal sig-green" id="sig-TRUNK"></div>
+            <div class="node-box trunk-n" id="node-TRUNK" data-loc="TRUNK" onclick="nodeClick('TRUNK')">TRUNK</div>
+            <div class="node-label" style="color:var(--white);opacity:.5;">Main Artery</div>
+            <div class="trains-on-node" id="trains-TRUNK"></div>
+          </div>
+        </div>
+
+        <!-- branch lines -->
+        <div class="row" style="height:46px;position:relative;width:64%;max-width:460px;">
+          <div style="position:absolute;top:0;left:50%;width:2px;height:100%;background:rgba(200,220,232,.38);transform:translateX(-50%);"></div>
+          <div style="position:absolute;top:50%;left:20%;right:20%;height:2px;background:rgba(200,220,232,.3);"></div>
+          <div style="position:absolute;top:50%;left:20%;width:2px;height:50%;background:rgba(255,170,0,.38);"></div>
+          <div style="position:absolute;top:50%;right:20%;width:2px;height:50%;background:rgba(0,255,136,.38);"></div>
+        </div>
+
+        <!-- Bottom: EXT + WH -->
+        <div class="row" style="gap:16px;align-items:flex-start;width:88%;max-width:680px;">
+          <div class="ext-block" style="flex:1;">
+            <div class="block-title">External Bays</div>
+            <div class="bay-row">
+              <div class="node">
+                <div class="node-signal sig-green" id="sig-EXT-1"></div>
+                <div class="node-box ext-n" id="node-EXT-1" data-loc="EXT-1" onclick="nodeClick('EXT-1')">EXT-1</div>
+                <div class="node-label">Overflow</div>
+                <div class="trains-on-node" id="trains-EXT-1"></div>
+              </div>
+              <div class="node">
+                <div class="node-signal sig-green" id="sig-EXT-2"></div>
+                <div class="node-box ext-n" id="node-EXT-2" data-loc="EXT-2" onclick="nodeClick('EXT-2')">EXT-2</div>
+                <div class="node-label">Overflow</div>
+                <div class="trains-on-node" id="trains-EXT-2"></div>
+              </div>
+            </div>
+          </div>
+          <div class="wh-block" style="flex:2.2;">
+            <div class="block-title">Warehouse</div>
+            <div class="bay-row">
+              <div class="node">
+                <div class="node-signal sig-green" id="sig-WH-1"></div>
+                <div class="node-box wh-n" id="node-WH-1" data-loc="WH-1" onclick="nodeClick('WH-1')">WH-1</div>
+                <div class="node-label">Bay 1</div>
+                <div class="trains-on-node" id="trains-WH-1"></div>
+              </div>
+              <div class="node">
+                <div class="node-signal sig-green" id="sig-WH-2"></div>
+                <div class="node-box wh-n" id="node-WH-2" data-loc="WH-2" onclick="nodeClick('WH-2')">WH-2</div>
+                <div class="node-label">Bay 2</div>
+                <div class="trains-on-node" id="trains-WH-2"></div>
+              </div>
+              <div class="node">
+                <div class="node-signal sig-green" id="sig-WH-3"></div>
+                <div class="node-box wh-n" id="node-WH-3" data-loc="WH-3" onclick="nodeClick('WH-3')">WH-3</div>
+                <div class="node-label">Bay 3</div>
+                <div class="trains-on-node" id="trains-WH-3"></div>
+              </div>
+              <div class="node">
+                <div class="node-signal sig-green" id="sig-WH-4"></div>
+                <div class="node-box wh-n" id="node-WH-4" data-loc="WH-4" onclick="nodeClick('WH-4')">WH-4</div>
+                <div class="node-label">Bay 4</div>
+                <div class="trains-on-node" id="trains-WH-4"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end .main -->
+
+<div class="inst-bar">
+  <span><span class="ik">CLICK CHIP</span>Select / move train</span>
+  <span><span class="ik">⬡ PLAN ROUTES</span>Enter planning mode</span>
+  <span><span class="ik">PLAN: chip → node</span>Stage a route</span>
+  <span><span class="ik">⚡ DISPATCH ALL</span>Execute all staged routes</span>
+  <span><span class="ik">ESC</span>Deselect / exit planning</span>
+  <span><span class="ik">🚦 SIGNALS</span>Manual signal control</span>
+  <span><span class="ik">CTRL+CLICK</span>Bulk select</span>
+</div>
+
+</div><!-- end .app -->
+
+<!-- MOVE MODAL -->
+<div class="modal-overlay" id="moveModal">
+  <div class="modal">
+    <div class="modal-title" id="movModalTitle">MOVE TRAIN</div>
+    <div class="modal-sub" id="movModalSub">Select destination:</div>
+    <div class="location-grid" id="locationGrid"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('moveModal')">Cancel</button>
+      <button class="btn-confirm" onclick="confirmMove()">Move →</button>
+    </div>
+  </div>
+</div>
+
+<!-- BULK MOVE MODAL -->
+<div class="modal-overlay" id="bulkModal">
+  <div class="modal">
+    <div class="modal-title">BULK MOVE TRAINS</div>
+    <div class="modal-sub" id="bulkModalSub">Move all selected trains to:</div>
+    <div class="location-grid" id="bulkLocationGrid"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('bulkModal')">Cancel</button>
+      <button class="btn-confirm" onclick="confirmBulkMove()">Move All →</button>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="detailModal">
+  <div class="modal" style="max-width:400px;">
+    <div class="modal-title" id="detailTitle">TRAIN DETAILS</div>
+    <div class="detail-grid" id="detailGrid"></div>
+    <div style="font-size:.55rem;color:var(--text2);letter-spacing:.12em;margin-bottom:6px;text-transform:uppercase;">Status</div>
+    <div class="detail-status-row" id="detailStatusRow"></div>
+    <div style="font-size:.55rem;color:var(--text2);letter-spacing:.12em;margin-bottom:6px;text-transform:uppercase;">Priority</div>
+    <div class="priority-row" id="detailPrioRow"></div>
+    <div id="cargoSection" style="display:none;">
+      <div style="font-size:.55rem;color:var(--text2);letter-spacing:.12em;margin-bottom:6px;text-transform:uppercase;">Cargo Load</div>
+      <div class="cargo-slider-row">
+        <label>0%</label>
+        <input type="range" id="cargoSlider" min="0" max="100" value="0" oninput="updateCargoVal()">
+        <label>100%</label>
+        <div class="cargo-val" id="cargoValDisplay">0%</div>
+      </div>
+    </div>
+    <div style="font-size:.55rem;color:var(--text2);letter-spacing:.12em;margin-bottom:6px;text-transform:uppercase;">Notes</div>
+    <textarea class="notes-textarea" id="detailNotes" placeholder="Add notes about this train..."></textarea>
+    <div class="modal-actions">
+      <button class="btn-danger-modal" onclick="removeTrainFromDetail()">Remove Train</button>
+      <button class="btn-cancel" onclick="closeModal('detailModal')">Cancel</button>
+      <button class="btn-confirm" onclick="saveDetail()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- SIGNAL MODAL -->
+<div class="modal-overlay" id="signalModal">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-title">🚦 SIGNAL CONTROL</div>
+    <div class="modal-sub">Click a node then set its signal state. Emergency stop forces all RED.</div>
+    <div class="signal-grid" id="signalGrid"></div>
+    <div class="modal-actions">
+      <button class="btn-danger-modal" onclick="emergencyStop()">🚨 ALL RED</button>
+      <button class="btn-confirm" onclick="allGreen()">✅ ALL GREEN</button>
+      <button class="btn-cancel" onclick="closeModal('signalModal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const LOCS = ['PAX-1','PAX-2','PAX-3','CGO-1','CGO-2','TRUNK','WH-1','WH-2','WH-3','WH-4','EXT-1','EXT-2'];
+const COLORS = ['#08f','#0fc','#a5f','#fa0','#f60','#f44','#0f8','#f0f','#ff4','#0ef','#fc8','#8af'];
+const STATUS_CYCLE = ['active','transit','stopped','maint'];
+
+let trains = [];
+let signals = {};
+let selectedId = null;
+let bulkSelected = [];
+let modalTrainId = null;
+let modalDest = null;
+let bulkDest = null;
+let detailTrainId = null;
+let uid = 0;
+let logEntries = [];
+let alerts = [];
+let simInterval = null;
+let simRunning = false;
+let emergencyActive = false;
+let startTime = Date.now();
+let selectedColor = COLORS[0];
+
+// init signals all green
+LOCS.forEach(l => signals[l] = 'green');
+
+// auto-signaling toggle
+let autoSignaling = true;
+
+// Recalculate all signals based on train occupancy
+function recalcAutoSignals() {
+  if (!autoSignaling || emergencyActive) return;
+  LOCS.forEach(loc => {
+    const count = trains.filter(t => t.loc === loc).length;
+    if (count === 0) {
+      // only reset to green if signal wasn't manually forced red/yellow
+      if (signals[loc] !== 'manual-red' && signals[loc] !== 'manual-yellow') {
+        signals[loc] = 'green';
+      }
+    } else if (count === 1) {
+      signals[loc] = 'red';
+    } else {
+      // multiple trains = red + congestion
+      signals[loc] = 'red';
+    }
+  });
+}
+
+// build color swatches
+function buildColorSwatches() {
+  const row = document.getElementById('colorRow');
+  COLORS.forEach(c => {
+    const s = document.createElement('div');
+    s.className = 'color-swatch' + (c === selectedColor ? ' selected' : '');
+    s.style.background = c;
+    s.title = c;
+    s.onclick = () => {
+      selectedColor = c;
+      document.querySelectorAll('.color-swatch').forEach(x => x.classList.remove('selected'));
+      s.classList.add('selected');
+    };
+    row.appendChild(s);
+  });
+}
+buildColorSwatches();
+
+// ═══ TRAIN MANAGEMENT ═══
+function addTrain() {
+  const name = document.getElementById('trainNameInput').value.trim();
+  const type = document.getElementById('trainTypeInput').value;
+  const loc  = document.getElementById('trainLocInput').value;
+  const prio = document.getElementById('trainPrioInput').value;
+  if (!name) { toast('Enter a train name'); return; }
+  if (trains.find(t => t.name.toLowerCase() === name.toLowerCase())) { toast('Name already in use'); return; }
+  const train = { id: ++uid, name, type, loc, priority: prio, color: selectedColor, status: 'active', cargo: type === 'cargo' ? 0 : null, notes: '', locked: false };
+  trains.push(train);
+  document.getElementById('trainNameInput').value = '';
+  addLog('add', `${name} deployed to ${loc}`, train.id);
+  checkCongestion(loc);
+  recalcAutoSignals();
+  renderAll();
+  toast(`${name} deployed → ${loc}`);
+}
+
+function removeTrain(id) {
+  const t = trains.find(t => t.id === id);
+  cancelJourney(id);
+  trains = trains.filter(t => t.id !== id);
+  bulkSelected = bulkSelected.filter(x => x !== id);
+  if (selectedId === id) selectedId = null;
+  if (t) addLog('remove', `${t.name} removed from network`);
+  recalcAutoSignals();
+  renderAll();
+  toast((t ? t.name : 'Train') + ' removed');
+}
+
+function removeTrainFromDetail() {
+  if (!detailTrainId) return;
+  const t = trains.find(t => t.id === detailTrainId);
+  closeModal('detailModal');
+  removeTrain(detailTrainId);
+}
+
+function toggleLock(id) {
+  const t = trains.find(t => t.id === id);
+  if (!t) return;
+  t.locked = !t.locked;
+  addLog('status', `${t.name} ${t.locked ? 'LOCKED' : 'UNLOCKED'} at ${t.loc}`);
+  renderAll();
+  toast(t.name + (t.locked ? ' locked 🔒' : ' unlocked'));
+}
+
+function selectTrain(id, evt) {
+  // In planning mode: selecting a train stages it for route planning
+  if (planningMode) {
+    planningSelectTrain(id);
+    return;
+  }
+  if (evt && (evt.ctrlKey || evt.metaKey)) {
+    if (bulkSelected.includes(id)) bulkSelected = bulkSelected.filter(x => x !== id);
+    else bulkSelected.push(id);
+    renderAll();
+    return;
+  }
+  selectedId = selectedId === id ? null : id;
+  bulkSelected = [];
+  renderAll();
+  if (selectedId) {
+    const t = trains.find(t => t.id === id);
+    toast(t.name + ' selected — click glowing node to move');
+  }
+}
+
+function nodeClick(loc) {
+  // In planning mode: node click sets destination for selected planning train
+  if (planningMode) {
+    planningNodeClick(loc);
+    return;
+  }
+  if (!selectedId) return;
+  const t = trains.find(t => t.id === selectedId);
+  if (!t) return;
+  if (t.locked) { toast(t.name + ' is locked — unlock first 🔒'); return; }
+  if (t.loc === loc) { toast('Already at ' + loc); return; }
+  // Only block if signal is RED AND the block is owned by a DIFFERENT train's journey
+  if (signals[loc] === 'red') {
+    const ownerJourney = Object.values(activeJourneys).find(j =>
+      j.trainId !== t.id && j.path.slice(j.stepIndex + 1).includes(loc)
+    );
+    if (ownerJourney) {
+      const owner = trains.find(x => x.id === ownerJourney.trainId);
+      addAlert('warn', 'Path Conflict', `${loc} is reserved by ${owner ? owner.name : 'another train'}`);
+      toast(`⛔ ${loc} reserved by ${owner ? owner.name : 'another train'}`);
+      return;
+    }
+  }
+  moveTrain(t, loc);
+  selectedId = null;
+  renderAll();
+}
+
+// ═══ NETWORK GRAPH (topology) ═══
+// Defines which nodes are adjacent / reachable from each node
+const GRAPH = {
+  'PAX-1':  ['PAX-2','PAX-3','CGO-1','CGO-2'],          // interconnect naturally
+  'PAX-2':  ['PAX-1','PAX-3','CGO-1','CGO-2'],
+  'PAX-3':  ['PAX-1','PAX-2','CGO-1','CGO-2'],
+  'CGO-1':  ['PAX-1','PAX-2','PAX-3','CGO-2'],
+  'CGO-2':  ['PAX-1','PAX-2','PAX-3','CGO-1'],
+  // all external lines connect to TRUNK
+  'TRUNK':  ['PAX-1','PAX-2','PAX-3','CGO-1','CGO-2','WH-1','WH-2','WH-3','WH-4','EXT-1','EXT-2'],
+  'WH-1':   ['TRUNK','WH-2','WH-3','WH-4'],
+  'WH-2':   ['TRUNK','WH-1','WH-3','WH-4'],
+  'WH-3':   ['TRUNK','WH-1','WH-2','WH-4'],
+  'WH-4':   ['TRUNK','WH-1','WH-2','WH-3'],
+  'EXT-1':  ['TRUNK','EXT-2'],
+  'EXT-2':  ['TRUNK','EXT-1'],
+};
+
+// connect external lines to TRUNK too
+['PAX-1','PAX-2','PAX-3','CGO-1','CGO-2'].forEach(l => {
+  if (!GRAPH[l].includes('TRUNK')) GRAPH[l].push('TRUNK');
+});
+
+// BFS pathfinding — basic, no signal awareness
+function findPath(from, to) {
+  if (from === to) return [from];
+  const visited = new Set([from]);
+  const queue = [[from, [from]]];
+  while (queue.length) {
+    const [node, path] = queue.shift();
+    for (const neighbour of (GRAPH[node] || [])) {
+      if (neighbour === to) return [...path, neighbour];
+      if (!visited.has(neighbour)) {
+        visited.add(neighbour);
+        queue.push([neighbour, [...path, neighbour]]);
+      }
+    }
+  }
+  return [from, to];
+}
+
+// Get all nodes that are blocked by signals (red) NOT owned by a specific train
+function getBlockedNodes(excludeTrainId) {
+  const blocked = new Set();
+  LOCS.forEach(loc => {
+    if (signals[loc] === 'red') {
+      // Check if this red is owned by the train we're routing
+      const ownedByUs = Object.values(activeJourneys).some(j =>
+        j.trainId === excludeTrainId && j.path.includes(loc)
+      );
+      if (!ownedByUs) blocked.add(loc);
+    }
+  });
+  // Also block nodes reserved in OTHER planned routes
+  Object.values(plannedRoutes).forEach(r => {
+    if (r.trainId === excludeTrainId) return;
+    r.path.forEach(loc => blocked.add(loc));
+  });
+  return blocked;
+}
+
+// Signal-aware BFS: avoids red/reserved nodes (except the destination itself)
+function findPathSafe(from, to, excludeTrainId) {
+  if (from === to) return { path: [from], blocked: false, blockedAt: null };
+  const blocked = getBlockedNodes(excludeTrainId);
+  const visited = new Set([from]);
+  const queue = [[from, [from]]];
+  while (queue.length) {
+    const [node, path] = queue.shift();
+    for (const neighbour of (GRAPH[node] || [])) {
+      if (neighbour === to) {
+        // destination is always allowed even if red (train is going there)
+        return { path: [...path, neighbour], blocked: false, blockedAt: null };
+      }
+      if (!visited.has(neighbour) && !blocked.has(neighbour)) {
+        visited.add(neighbour);
+        queue.push([neighbour, [...path, neighbour]]);
+      }
+    }
+  }
+  // No safe path found — fall back to unsafe path with warning
+  const unsafePath = findPath(from, to);
+  // Find which node on that path is blocked
+  const blockedAt = unsafePath.find((n, i) => i > 0 && blocked.has(n) && n !== to) || null;
+  return { path: unsafePath, blocked: true, blockedAt };
+}
+
+// Active path reservations: { trainId: { path, stepIndex, color, timers[] } }
+let activeJourneys = {};
+
+function moveTrain(t, dest) {
+  const from = t.loc;
+  if (from === dest) return;
+
+  // cancel any existing journey for this train
+  cancelJourney(t.id);
+
+  // Use signal-aware pathfinding
+  const { path, blocked, blockedAt } = findPathSafe(from, dest, t.id);
+  if (blocked) {
+    addAlert('warn', 'Path Obstructed', `${t.name}: route to ${dest} passes through blocked node ${blockedAt} — train will wait`);
+  }
+  addLog('move', `${t.name}: ${from} → ${dest} via [${path.join(' → ')}]${blocked ? ' ⚠ OBSTRUCTED' : ''}`);
+
+  if (path.length <= 1) {
+    t.loc = dest;
+    t.status = 'active';
+    recalcAutoSignals();
+    renderAll();
+    return;
+  }
+
+  t.status = 'transit';
+  t.loc = from;
+
+  // Reserve all waypoints immediately (only clear/unblocked ones)
+  if (autoSignaling && !emergencyActive) {
+    path.slice(1).forEach(node => {
+      // Only reserve if not already red from another train
+      const ownedByOther = Object.values(activeJourneys).some(j =>
+        j.trainId !== t.id && j.path.slice(j.stepIndex).includes(node)
+      );
+      if (!ownedByOther) signals[node] = 'red';
+    });
+    renderSignals();
+  }
+
+  // Store journey
+  const journey = { path, stepIndex: 0, color: t.color, trainId: t.id, timers: [], waitingAt: null };
+  activeJourneys[t.id] = journey;
+
+  drawJourneyPath(t.id);
+
+  // Step through path — each hop checks if the next node is clear before moving
+  const stepDelay = 1800;
+
+  function executeStep(stepIdx) {
+    const tr = trains.find(x => x.id === t.id);
+    const jny = activeJourneys[t.id];
+    if (!tr || !jny) return;
+    if (stepIdx >= path.length) return;
+
+    const node = path[stepIdx];
+    const prevNode = path[stepIdx - 1];
+
+    // Check if this node is blocked by ANOTHER train (not our own reservation)
+    const blockedByOther = Object.values(activeJourneys).some(j => {
+      if (j.trainId === t.id) return false;
+      // blocked if another train is currently AT this node or has it reserved ahead of us
+      const otherTrain = trains.find(x => x.id === j.trainId);
+      return otherTrain && otherTrain.loc === node;
+    }) || trains.some(x => x.id !== t.id && x.loc === node && x.status !== 'transit');
+
+    if (blockedByOther) {
+      // Wait and retry
+      if (jny.waitingAt !== node) {
+        jny.waitingAt = node;
+        addLog('signal', `${tr.name} WAITING — ${node} is occupied, holding at ${prevNode}`);
+        addAlert('warn', 'Train Waiting', `${tr.name} is holding at ${prevNode} — ${node} blocked`);
+        drawJourneyPath(t.id);
+        renderAll();
+      }
+      const retryTimer = setTimeout(() => executeStep(stepIdx), 2000);
+      jny.timers.push(retryTimer);
+      return;
+    }
+
+    // Node is clear — proceed
+    jny.waitingAt = null;
+    tr.loc = node;
+    jny.stepIndex = stepIdx;
+
+    // Signal updates
+    if (autoSignaling && !emergencyActive) {
+      signals[node] = 'red';
+      const othersAtPrev = trains.filter(x => x.id !== t.id && x.loc === prevNode).length;
+      if (othersAtPrev === 0) {
+        signals[prevNode] = 'yellow';
+        const clearTimer = setTimeout(() => {
+          const stillThere = trains.filter(x => x.loc === prevNode).length;
+          if (stillThere === 0 && signals[prevNode] === 'yellow') {
+            signals[prevNode] = 'green';
+            addLog('signal', `Auto: ${prevNode} GREEN (clear)`);
+            renderSignals();
+          }
+        }, 3000);
+        jny.timers.push(clearTimer);
+      } else {
+        signals[prevNode] = 'red';
+      }
+      renderSignals();
+    }
+
+    drawJourneyPath(t.id);
+    renderAll();
+    addLog('signal', `${tr.name} passing through ${node}`);
+
+    if (stepIdx === path.length - 1) {
+      // Journey complete
+      tr.status = 'active';
+      delete activeJourneys[t.id];
+      clearJourneyPath(t.id);
+      checkCongestion(node);
+      renderAll();
+      addLog('move', `${tr.name} arrived at ${dest}`);
+      toast(`${tr.name} arrived at ${dest} ✓`);
+    } else {
+      // Schedule next step
+      const nextTimer = setTimeout(() => executeStep(stepIdx + 1), stepDelay);
+      jny.timers.push(nextTimer);
+    }
+  }
+
+  // Kick off first step after initial delay
+  const firstTimer = setTimeout(() => executeStep(1), stepDelay);
+  journey.timers.push(firstTimer);
+
+  checkCongestion(dest);
+  renderAll();
+}
+
+function cancelJourney(trainId) {
+  const j = activeJourneys[trainId];
+  if (!j) return;
+  j.timers.forEach(t => clearTimeout(t));
+  delete activeJourneys[trainId];
+  clearJourneyPath(trainId);
+}
+
+// ═══ SVG PATH DRAWING ═══
+function getNodeCenter(loc) {
+  const el = document.getElementById('node-' + loc);
+  const svg = document.getElementById('pathSvg');
+  if (!el || !svg) return null;
+  const er = el.getBoundingClientRect();
+  const sr = svg.getBoundingClientRect();
+  return {
+    x: er.left - sr.left + er.width / 2,
+    y: er.top  - sr.top  + er.height / 2
+  };
+}
+
+function drawJourneyPath(trainId) {
+  const j = activeJourneys[trainId];
+  const t = trains.find(x => x.id === trainId);
+  if (!j || !t) return;
+
+  const svg = document.getElementById('pathSvg');
+  // remove old elements for this train
+  svg.querySelectorAll(`[data-train="${trainId}"]`).forEach(e => e.remove());
+
+  const { path, stepIndex, color } = j;
+  const points = path.map(loc => getNodeCenter(loc)).filter(Boolean);
+  if (points.length < 2) return;
+
+  // Draw each segment
+  for (let i = 0; i < points.length - 1; i++) {
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', p1.x); line.setAttribute('y1', p1.y);
+    line.setAttribute('x2', p2.x); line.setAttribute('y2', p2.y);
+    line.setAttribute('stroke', color);
+    line.setAttribute('data-train', trainId);
+
+    if (i < stepIndex) {
+      // cleared segment
+      line.classList.add('path-line', 'path-line-cleared');
+    } else {
+      // reserved/active segment
+      line.classList.add('path-line', 'path-line-reserved');
+    }
+    svg.appendChild(line);
+  }
+
+  // Draw waypoint dots
+  path.forEach((loc, i) => {
+    const p = points[i];
+    if (!p) return;
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', p.x);
+    circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', i === stepIndex ? 7 : 4);
+    circle.setAttribute('fill', i < stepIndex ? 'transparent' : color);
+    circle.setAttribute('stroke', color);
+    circle.setAttribute('stroke-width', '2');
+    circle.setAttribute('opacity', i < stepIndex ? '0.2' : '1');
+    circle.setAttribute('data-train', trainId);
+    if (i === stepIndex) circle.classList.add('path-dot');
+    svg.appendChild(circle);
+
+    // Label
+    if (i > 0 && i < path.length - 1 && i >= stepIndex) {
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', p.x + 10);
+      text.setAttribute('y', p.y - 8);
+      text.setAttribute('fill', color);
+      text.setAttribute('font-size', '9');
+      text.setAttribute('font-family', 'Share Tech Mono, monospace');
+      text.setAttribute('opacity', '0.8');
+      text.setAttribute('data-train', trainId);
+      text.textContent = `[${i}]`;
+      svg.appendChild(text);
+    }
+  });
+
+  // Train name label on current position
+  const curP = points[stepIndex];
+  if (curP) {
+    const nameLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    nameLabel.setAttribute('x', curP.x + 12);
+    nameLabel.setAttribute('y', curP.y + 4);
+    nameLabel.setAttribute('fill', color);
+    nameLabel.setAttribute('font-size', '10');
+    nameLabel.setAttribute('font-family', 'Orbitron, monospace');
+    nameLabel.setAttribute('font-weight', '700');
+    nameLabel.setAttribute('opacity', '0.95');
+    nameLabel.setAttribute('data-train', trainId);
+    nameLabel.textContent = '▶ ' + t.name;
+    svg.appendChild(nameLabel);
+  }
+
+  // Highlight reserved nodes
+  highlightReservedNodes();
+}
+
+function clearJourneyPath(trainId) {
+  const svg = document.getElementById('pathSvg');
+  if (svg) svg.querySelectorAll(`[data-train="${trainId}"]`).forEach(e => e.remove());
+  highlightReservedNodes();
+}
+
+function highlightReservedNodes() {
+  // clear all reservations
+  document.querySelectorAll('.node-box').forEach(n => {
+    n.classList.remove('path-reserved', 'train-here');
+  });
+  // mark reserved nodes
+  Object.values(activeJourneys).forEach(j => {
+    const t = trains.find(x => x.id === j.trainId);
+    if (!t) return;
+    j.path.forEach((loc, i) => {
+      const el = document.getElementById('node-' + loc);
+      if (!el) return;
+      if (i === j.stepIndex) {
+        el.classList.add('train-here');
+      } else if (i > j.stepIndex) {
+        el.classList.add('path-reserved');
+      }
+    });
+  });
+}
+
+// Redraw all paths (called on window resize)
+function redrawAllPaths() {
+  Object.keys(activeJourneys).forEach(id => drawJourneyPath(parseInt(id)));
+}
+window.addEventListener('resize', () => setTimeout(redrawAllPaths, 100));
+
+// ═══ MODAL: MOVE ═══
+function openMoveModal(id) {
+  modalTrainId = id;
+  const t = trains.find(t => t.id === id);
+  modalDest = t.loc;
+  document.getElementById('movModalTitle').textContent = 'MOVE — ' + t.name;
+  document.getElementById('movModalSub').textContent = 'Current: ' + t.loc + (t.locked ? '  🔒 LOCKED' : '');
+  buildLocGrid('locationGrid', t.loc, (loc) => { modalDest = loc; });
+  openModal('moveModal');
+}
+
+function confirmMove() {
+  if (!modalTrainId) return;
+  const t = trains.find(t => t.id === modalTrainId);
+  if (t.locked) { closeModal('moveModal'); toast('Locked — unlock first'); return; }
+  if (t.loc === modalDest) { closeModal('moveModal'); toast('Already there!'); return; }
+  // Check if dest is reserved by another train
+  if (signals[modalDest] === 'red') {
+    const ownerJourney = Object.values(activeJourneys).find(j =>
+      j.trainId !== t.id && j.path.slice(j.stepIndex + 1).includes(modalDest)
+    );
+    if (ownerJourney) {
+      const owner = trains.find(x => x.id === ownerJourney.trainId);
+      closeModal('moveModal');
+      toast(`⛔ ${modalDest} reserved by ${owner ? owner.name : 'another train'}`);
+      return;
+    }
+  }
+  moveTrain(t, modalDest);
+  closeModal('moveModal');
+  renderAll();
+}
+
+// ═══ MODAL: BULK MOVE ═══
+function openBulkMove() {
+  if (!bulkSelected.length) return;
+  bulkDest = null;
+  document.getElementById('bulkModalSub').textContent = `Move ${bulkSelected.length} trains to:`;
+  buildLocGrid('bulkLocationGrid', null, (loc) => { bulkDest = loc; });
+  openModal('bulkModal');
+}
+
+function confirmBulkMove() {
+  if (!bulkDest) { toast('Select a destination'); return; }
+  let moved = 0;
+  bulkSelected.forEach(id => {
+    const t = trains.find(t => t.id === id);
+    if (t && !t.locked) { moveTrain(t, bulkDest); moved++; }
+  });
+  bulkSelected = [];
+  closeModal('bulkModal');
+  renderAll();
+  toast(moved + ' trains moved to ' + bulkDest);
+}
+
+function bulkRemove() {
+  const count = bulkSelected.length;
+  bulkSelected.forEach(id => removeTrain(id));
+  bulkSelected = [];
+  renderAll();
+  toast(count + ' trains removed');
+}
+
+function clearBulk() { bulkSelected = []; renderAll(); }
+
+// ═══ MODAL: DETAIL ═══
+function openDetail(id) {
+  detailTrainId = id;
+  const t = trains.find(t => t.id === id);
+  document.getElementById('detailTitle').textContent = '⚙ ' + t.name.toUpperCase();
+
+  // detail grid
+  const grid = document.getElementById('detailGrid');
+  grid.innerHTML = `
+    <div class="detail-item"><div class="detail-lbl">Location</div><div class="detail-val" style="color:var(--cyan)">${t.loc}</div></div>
+    <div class="detail-item"><div class="detail-lbl">Type</div><div class="detail-val">${t.type.toUpperCase()}</div></div>
+    <div class="detail-item"><div class="detail-lbl">Priority</div><div class="detail-val">${t.priority.toUpperCase()}</div></div>
+    <div class="detail-item"><div class="detail-lbl">Locked</div><div class="detail-val">${t.locked ? '🔒 YES' : 'NO'}</div></div>
+  `;
+
+  // status buttons
+  const sr = document.getElementById('detailStatusRow');
+  sr.innerHTML = '';
+  ['active','transit','stopped','maint'].forEach(s => {
+    const b = document.createElement('button');
+    b.className = `status-opt sel-${s === t.status ? s : ''}`;
+    if (!b.className.includes('sel-')) b.className += ' ';
+    b.className = `status-opt${t.status === s ? ' sel-'+s : ''}`;
+    b.textContent = s.toUpperCase();
+    b.dataset.s = s;
+    b.onclick = () => {
+      sr.querySelectorAll('.status-opt').forEach(x => { x.className = 'status-opt'; });
+      b.className = `status-opt sel-${s}`;
+    };
+    sr.appendChild(b);
+  });
+
+  // priority buttons
+  const pr = document.getElementById('detailPrioRow');
+  pr.innerHTML = '';
+  ['high','normal','low'].forEach(p => {
+    const b = document.createElement('button');
+    b.className = `prio-btn${t.priority === p ? ' sel-'+p : ''}`;
+    b.textContent = p.toUpperCase();
+    b.dataset.p = p;
+    b.onclick = () => {
+      pr.querySelectorAll('.prio-btn').forEach(x => x.className = 'prio-btn');
+      b.className = `prio-btn sel-${p}`;
+    };
+    pr.appendChild(b);
+  });
+
+  // cargo section
+  const cs = document.getElementById('cargoSection');
+  if (t.type === 'cargo') {
+    cs.style.display = 'block';
+    document.getElementById('cargoSlider').value = t.cargo || 0;
+    document.getElementById('cargoValDisplay').textContent = (t.cargo || 0) + '%';
+  } else cs.style.display = 'none';
+
+  // notes
+  document.getElementById('detailNotes').value = t.notes || '';
+
+  openModal('detailModal');
+}
+
+function updateCargoVal() {
+  const v = document.getElementById('cargoSlider').value;
+  document.getElementById('cargoValDisplay').textContent = v + '%';
+}
+
+function saveDetail() {
+  const t = trains.find(t => t.id === detailTrainId);
+  if (!t) { closeModal('detailModal'); return; }
+  const selStatus = document.querySelector('#detailStatusRow .status-opt[class*="sel-"]');
+  const selPrio = document.querySelector('#detailPrioRow .prio-btn[class*="sel-"]');
+  if (selStatus) t.status = selStatus.dataset.s;
+  if (selPrio) t.priority = selPrio.dataset.p;
+  if (t.type === 'cargo') t.cargo = parseInt(document.getElementById('cargoSlider').value);
+  t.notes = document.getElementById('detailNotes').value.trim();
+  addLog('status', `${t.name} details updated`);
+  closeModal('detailModal');
+  renderAll();
+  toast(t.name + ' updated');
+}
+
+// ═══ INLINE RENAME ═══
+function startRename(id) {
+  const t = trains.find(t => t.id === id);
+  const el = document.getElementById('tcname-' + id);
+  if (!el) return;
+  const old = t.name;
+  el.innerHTML = `<input id="renameinput-${id}" type="text" value="${t.name}" maxlength="14">`;
+  const inp = document.getElementById('renameinput-' + id);
+  inp.focus(); inp.select();
+  const done = () => {
+    const nv = inp.value.trim();
+    if (nv && nv !== old) { t.name = nv; addLog('status', `Train renamed: ${old} → ${nv}`); toast(old + ' renamed to ' + nv); }
+    renderAll();
+  };
+  inp.onblur = done;
+  inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = old; inp.blur(); } };
+}
+
+// ═══ SIGNALS ═══
+function openSignalModal() {
+  const grid = document.getElementById('signalGrid');
+  grid.innerHTML = '';
+  LOCS.forEach(loc => {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'text-align:center;';
+    wrap.innerHTML = `<div class="sig-node-label">${loc}</div>
+      <div class="sig-controls">
+        <button class="sig-opt sig-green-btn${signals[loc]==='green'?' active':''}" onclick="setSig('${loc}','green',this)">●</button>
+        <button class="sig-opt sig-yellow-btn${signals[loc]==='yellow'?' active':''}" onclick="setSig('${loc}','yellow',this)">●</button>
+        <button class="sig-opt sig-red-btn${signals[loc]==='red'?' active':''}" onclick="setSig('${loc}','red',this)">●</button>
+      </div>`;
+    grid.appendChild(wrap);
+  });
+  openModal('signalModal');
+}
+
+function setSig(loc, state, btn) {
+  signals[loc] = state;
+  const parent = btn.closest('.sig-controls');
+  parent.querySelectorAll('.sig-opt').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  // update on map
+  renderSignals();
+  addLog('signal', `Signal ${loc} → ${state.toUpperCase()}`);
+  if (state === 'red') checkSignalAlerts();
+}
+
+function renderSignals() {
+  LOCS.forEach(loc => {
+    const el = document.getElementById('sig-' + loc);
+    const nodeEl = document.getElementById('node-' + loc);
+    if (!el) return;
+    el.className = 'node-signal sig-' + signals[loc];
+    if (nodeEl) {
+      nodeEl.classList.toggle('signal-red', signals[loc] === 'red');
+    }
+  });
+}
+
+function emergencyStop() {
+  LOCS.forEach(loc => signals[loc] = 'red');
+  renderSignals();
+  addAlert('err', '🚨 EMERGENCY STOP', 'All signals forced RED — network halted');
+  addLog('signal', 'EMERGENCY STOP — all signals RED');
+  closeModal('signalModal');
+  toast('🚨 EMERGENCY STOP ACTIVATED');
+}
+
+function toggleAutoSignaling() {
+  autoSignaling = !autoSignaling;
+  const btn = document.getElementById('btnAutoSig');
+  if (autoSignaling) {
+    btn.classList.add('active');
+    btn.textContent = '⚡ AUTO-SIG';
+    recalcAutoSignals();
+    renderSignals();
+    addLog('signal', 'Auto-signaling ENABLED');
+    toast('⚡ Auto-signaling ON — signals update automatically');
+  } else {
+    btn.classList.remove('active');
+    btn.textContent = '⚡ AUTO-SIG (OFF)';
+    addLog('signal', 'Auto-signaling DISABLED — manual control');
+    toast('Auto-signaling OFF — signals now manual');
+  }
+}
+
+function toggleEmergency() {
+  if (!emergencyActive) {
+    emergencyStop();
+    emergencyActive = true;
+    document.getElementById('btnEmerg').style.borderColor = 'var(--red)';
+    document.getElementById('btnEmerg').style.color = 'var(--red)';
+  } else {
+    emergencyActive = false;
+    document.getElementById('btnEmerg').style.borderColor = '';
+    document.getElementById('btnEmerg').style.color = '';
+    if (autoSignaling) { recalcAutoSignals(); renderSignals(); toast('Emergency cleared — signals recalculated ⚡'); }
+    else { allGreen(); }
+  }
+}
+
+function allGreen() {
+  if (autoSignaling) {
+    recalcAutoSignals();
+    addLog('signal', 'Signals recalculated (auto-mode)');
+    toast('Signals recalculated ⚡');
+  } else {
+    LOCS.forEach(loc => signals[loc] = 'green');
+    addLog('signal', 'All signals reset to GREEN (manual)');
+    toast('All signals GREEN ✅');
+  }
+  renderSignals();
+  closeModal('signalModal');
+}
+
+function checkSignalAlerts() {
+  const redCount = Object.values(signals).filter(s => s === 'red').length;
+  if (redCount >= 3) addAlert('warn', 'Multiple Red Signals', `${redCount} signals are RED — check network`);
+}
+
+// ═══ SIMULATION ═══
+function toggleSim() {
+  if (simRunning) stopSim();
+  else startSim();
+}
+
+function startSim() {
+  if (!trains.length) { toast('Add trains first'); return; }
+  simRunning = true;
+  document.getElementById('btnSim').textContent = '⏹ STOP SIM';
+  document.getElementById('btnSim').classList.add('active');
+  document.getElementById('simIndicator').style.display = 'block';
+  addAlert('info', 'Simulation Started', 'Auto-move simulation is running');
+  addLog('status', 'Simulation STARTED');
+  runSimStep();
+}
+
+function stopSim() {
+  simRunning = false;
+  clearTimeout(simInterval);
+  document.getElementById('btnSim').textContent = '▶ AUTO-SIM';
+  document.getElementById('btnSim').classList.remove('active');
+  document.getElementById('simIndicator').style.display = 'none';
+  addLog('status', 'Simulation STOPPED');
+  toast('Simulation stopped');
+}
+
+function runSimStep() {
+  if (!simRunning) return;
+  const speed = parseInt(document.getElementById('simSpeed').value);
+  // pick a random non-locked active/transit train
+  const movable = trains.filter(t => !t.locked && t.status !== 'stopped' && t.status !== 'maint');
+  if (movable.length) {
+    const t = movable[Math.floor(Math.random() * movable.length)];
+    // pick smart destination based on type
+    let candidates = LOCS.filter(l => l !== t.loc && signals[l] !== 'red');
+    if (t.type === 'pax') candidates = candidates.filter(l => !l.startsWith('WH') && !l.startsWith('EXT') || l === 'TRUNK');
+    if (t.type === 'cargo') candidates = candidates.filter(l => !l.startsWith('PAX'));
+    if (!candidates.length) candidates = LOCS.filter(l => l !== t.loc && signals[l] !== 'red');
+    if (candidates.length) {
+      const dest = candidates[Math.floor(Math.random() * candidates.length)];
+      moveTrain(t, dest);
+      // update cargo randomly for cargo trains
+      if (t.type === 'cargo') {
+        t.cargo = Math.min(100, (t.cargo || 0) + Math.floor(Math.random() * 20) - 5);
+        if (t.cargo < 0) t.cargo = 0;
+        if (t.cargo > 80) addAlert('warn', 'High Cargo Load', `${t.name} cargo at ${t.cargo}%`);
+      }
+      renderAll();
+    }
+  }
+  simInterval = setTimeout(runSimStep, speed + Math.random() * 1000);
+}
+
+// ═══ ALERTS ═══
+function addAlert(type, title, msg) {
+  const time = new Date().toLocaleTimeString();
+  alerts.unshift({ type, title, msg, time, id: ++uid });
+  if (alerts.length > 50) alerts.pop();
+  renderAlerts();
+}
+
+function checkCongestion(loc) {
+  const count = trains.filter(t => t.loc === loc).length;
+  if (count >= 3) addAlert('warn', 'Congestion Warning', `${count} trains at ${loc} — congestion risk`);
+  if (loc === 'TRUNK' && count >= 2) addAlert('err', 'Trunk Congestion', `${count} trains on TRUNK — high traffic!`);
+}
+
+function clearAlerts() { alerts = []; renderAlerts(); toast('Alerts cleared'); }
+
+function renderAlerts() {
+  const list = document.getElementById('alertsList');
+  const badge = document.getElementById('alertBadge');
+  if (!alerts.length) {
+    list.innerHTML = '<div class="no-alerts">No alerts.<br><span style="color:var(--green)">● All systems nominal</span></div>';
+    badge.style.display = 'none';
+    document.getElementById('hAlerts').textContent = '0';
+    return;
+  }
+  badge.style.display = 'inline';
+  badge.textContent = Math.min(alerts.length, 99);
+  document.getElementById('hAlerts').textContent = alerts.length;
+  list.innerHTML = alerts.map(a => `
+    <div class="alert-item alert-${a.type}">
+      <div class="alert-title">${a.title}</div>
+      <div>${a.msg}</div>
+      <div class="alert-time">${a.time}</div>
+    </div>
+  `).join('');
+}
+
+// ═══ LOG ═══
+function addLog(type, msg, trainId) {
+  const time = new Date().toLocaleTimeString();
+  logEntries.unshift({ type, msg, time });
+  if (logEntries.length > 200) logEntries.pop();
+  renderLog();
+}
+
+function clearLog() { logEntries = []; renderLog(); toast('Log cleared'); }
+
+function renderLog() {
+  const list = document.getElementById('logList');
+  if (!logEntries.length) { list.innerHTML = '<div style="font-size:.58rem;color:var(--text);text-align:center;padding:12px 0;">Log is empty.</div>'; return; }
+  list.innerHTML = logEntries.slice(0, 100).map(e => `
+    <div class="log-item log-${e.type}">
+      <span class="log-time">[${e.time}]</span> ${e.msg}
+    </div>
+  `).join('');
+}
+
+// ═══ STATS ═══
+function renderStats() {
+  const total = trains.length;
+  const active = trains.filter(t => t.status === 'active').length;
+  const transit = trains.filter(t => t.status === 'transit').length;
+  const stopped = trains.filter(t => t.status === 'stopped').length;
+  const maint = trains.filter(t => t.status === 'maint').length;
+  const pax = trains.filter(t => t.type === 'pax').length;
+  const cargo = trains.filter(t => t.type === 'cargo').length;
+  const occupied = LOCS.filter(l => trains.some(t => t.loc === l)).length;
+  const occ = LOCS.length ? Math.round((occupied/LOCS.length)*100) : 0;
+
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat-box"><div class="stat-val" style="color:var(--cyan)">${total}</div><div class="stat-lbl">Total Trains</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--green)">${active}</div><div class="stat-lbl">Active</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--amber)">${transit}</div><div class="stat-lbl">In Transit</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--red)">${stopped}</div><div class="stat-lbl">Stopped</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--blue2)">${pax}</div><div class="stat-lbl">Passenger</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--orange)">${cargo}</div><div class="stat-lbl">Cargo</div></div>
+  `;
+
+  // occupancy bars
+  const zones = [
+    {label:'Passenger Lines',locs:['PAX-1','PAX-2','PAX-3'],color:'var(--blue2)'},
+    {label:'Cargo Lines',locs:['CGO-1','CGO-2'],color:'var(--amber)'},
+    {label:'Trunk',locs:['TRUNK'],color:'var(--white)'},
+    {label:'Warehouse',locs:['WH-1','WH-2','WH-3','WH-4'],color:'var(--green)'},
+    {label:'External Bays',locs:['EXT-1','EXT-2'],color:'var(--orange)'},
+  ];
+  document.getElementById('occupancyBars').innerHTML = zones.map(z => {
+    const count = trains.filter(t => z.locs.includes(t.loc)).length;
+    const pct = z.locs.length > 0 ? Math.round((count / (z.locs.length * 2)) * 100) : 0;
+    const safe = Math.min(pct, 100);
+    return `<div class="occupancy-row">
+      <div class="occ-label"><span>${z.label}</span><span style="color:${z.color}">${count} train${count!==1?'s':''}</span></div>
+      <div class="occ-bar"><div class="occ-fill" style="width:${safe}%;background:${z.color};"></div></div>
+    </div>`;
+  }).join('');
+
+  // cargo overview
+  const cargoTrains = trains.filter(t => t.type === 'cargo');
+  document.getElementById('cargoOverview').innerHTML = cargoTrains.length
+    ? cargoTrains.map(t => `<div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+        <span style="color:${t.color}">${t.name}</span>
+        <span style="color:${t.cargo>80?'var(--red)':t.cargo>50?'var(--amber)':'var(--green)'}">${t.cargo || 0}%</span>
+      </div>
+      <div style="height:3px;background:var(--border2);border-radius:2px;margin-bottom:6px;overflow:hidden;">
+        <div style="height:100%;width:${t.cargo||0}%;background:${t.cargo>80?'var(--red)':t.cargo>50?'var(--amber)':'var(--green)'};border-radius:2px;"></div>
+      </div>`).join('')
+    : '<div style="color:var(--text);font-size:.58rem;">No cargo trains.</div>';
+
+  document.getElementById('hTotalTrains').textContent = total;
+  document.getElementById('hActive').textContent = active;
+  document.getElementById('hInTransit').textContent = transit;
+  document.getElementById('hOcc').textContent = occ + '%';
+}
+
+// ═══ MAIN RENDER ═══
+function renderJourneys() {
+  const panel = document.getElementById('journeyPanel');
+  const list  = document.getElementById('journeyList');
+  const journeys = Object.values(activeJourneys);
+  if (!journeys.length) { panel.style.display = 'none'; return; }
+  panel.style.display = 'block';
+  list.innerHTML = journeys.map(j => {
+    const t = trains.find(x => x.id === j.trainId);
+    if (!t) return '';
+    const steps = j.path.map((loc, i) => {
+      let cls = i < j.stepIndex ? 'step-done' : i === j.stepIndex ? 'step-active' : 'step-pending';
+      return `<div class="path-step">
+        <div class="path-step-dot ${cls}"></div>
+        <span style="color:${i < j.stepIndex ? 'var(--text)' : i === j.stepIndex ? 'var(--cyan)' : 'var(--red)'};font-size:.55rem;">${loc}</span>
+        ${i < j.path.length - 1 ? '<span style="color:var(--text);font-size:.5rem;">→</span>' : ''}
+      </div>`;
+    }).join('');
+    const pct = Math.round((j.stepIndex / (j.path.length - 1)) * 100);
+    return `<div class="path-panel">
+      <div class="path-panel-title" style="color:${t.color}">▶ ${t.name}</div>
+      <div style="height:2px;background:var(--border2);border-radius:2px;margin-bottom:6px;">
+        <div style="height:100%;width:${pct}%;background:${t.color};border-radius:2px;transition:width .4s;"></div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:2px 0;">${steps}</div>
+    </div>`;
+  }).join('');
+}
+
+// ═══ ROUTE PLANNING MODE ═══
+let planningMode = false;
+let planningSelectedId = null; // train selected in planning mode
+let plannedRoutes = {};         // { trainId: { trainId, from, dest, path, color, name } }
+
+function togglePlanningMode() {
+  planningMode = !planningMode;
+  const btn = document.getElementById('btnPlanMode');
+  const banner = document.getElementById('planBanner');
+  if (planningMode) {
+    btn.classList.add('active');
+    btn.textContent = '⬡ PLANNING (ON)';
+    banner.classList.add('visible');
+    planningSelectedId = null;
+    addLog('status', 'Route Planning Mode ACTIVATED');
+    toast('⬡ Planning mode ON — select a train then click destination');
+  } else {
+    exitPlanningMode();
+  }
+  renderAll();
+}
+
+function exitPlanningMode() {
+  planningMode = false;
+  planningSelectedId = null;
+  const btn = document.getElementById('btnPlanMode');
+  const banner = document.getElementById('planBanner');
+  if (btn) { btn.classList.remove('active'); btn.textContent = '⬡ PLAN ROUTES'; }
+  if (banner) banner.classList.remove('visible');
+  // clear ghost paths
+  const svg = document.getElementById('pathSvg');
+  if (svg) svg.querySelectorAll('[data-ghost]').forEach(e => e.remove());
+  renderAll();
+}
+
+function planningSelectTrain(id) {
+  if (!planningMode) return;
+  // If train already has a planned route, clicking again cancels it
+  if (plannedRoutes[id]) {
+    cancelPlannedRoute(id);
+    return;
+  }
+  planningSelectedId = planningSelectedId === id ? null : id;
+  const t = trains.find(t => t.id === id);
+  if (planningSelectedId && t) toast(`⬡ ${t.name} selected — now click destination node`);
+  renderAll();
+}
+
+function planningNodeClick(loc) {
+  if (!planningMode || !planningSelectedId) return;
+  const t = trains.find(t => t.id === planningSelectedId);
+  if (!t) return;
+  if (t.loc === loc) { toast('Train is already at ' + loc); return; }
+  if (plannedRoutes[planningSelectedId]) {
+    toast('Route already planned for ' + t.name + ' — click train chip to cancel first');
+    return;
+  }
+
+  // Use signal-aware pathfinding
+  const { path, blocked, blockedAt } = findPathSafe(t.loc, loc, t.id);
+
+  plannedRoutes[planningSelectedId] = {
+    trainId: planningSelectedId,
+    from: t.loc,
+    dest: loc,
+    path,
+    color: t.color,
+    name: t.name,
+    blocked,       // true if route passes through a red node
+    blockedAt      // which node is the problem
+  };
+
+  if (blocked) {
+    addAlert('warn', 'Blocked Route Staged', `${t.name} → ${loc}: no clear path, would pass through ${blockedAt}. Train will wait when dispatched.`);
+    toast(`⚠ ${t.name}: no clear route to ${loc} — passes through blocked ${blockedAt}`);
+  } else {
+    toast(`✓ Route planned: ${t.name} → ${loc}`);
+  }
+
+  addLog('status', `Route staged: ${t.name} → ${loc}${blocked ? ` ⚠ BLOCKED at ${blockedAt}` : ''}`);
+  planningSelectedId = null;
+  renderAll();
+}
+
+function cancelPlannedRoute(trainId) {
+  const r = plannedRoutes[trainId];
+  if (!r) return;
+  delete plannedRoutes[trainId];
+  // clear ghost SVG for this train
+  const svg = document.getElementById('pathSvg');
+  if (svg) svg.querySelectorAll(`[data-ghost="${trainId}"]`).forEach(e => e.remove());
+  if (planningSelectedId === trainId) planningSelectedId = null;
+  renderAll();
+  toast('Route cancelled for ' + (r.name || 'train'));
+}
+
+function cancelAllPlanned() {
+  const svg = document.getElementById('pathSvg');
+  if (svg) svg.querySelectorAll('[data-ghost]').forEach(e => e.remove());
+  plannedRoutes = {};
+  planningSelectedId = null;
+  renderAll();
+  toast('All planned routes cleared');
+}
+
+function dispatchAllRoutes() {
+  const routes = Object.values(plannedRoutes);
+  if (!routes.length) { toast('No routes to dispatch'); return; }
+  // Clear ghost paths first
+  const svg = document.getElementById('pathSvg');
+  if (svg) svg.querySelectorAll('[data-ghost]').forEach(e => e.remove());
+  // Stagger dispatch slightly so paths don't all fire at once
+  routes.forEach((r, i) => {
+    setTimeout(() => {
+      const t = trains.find(x => x.id === r.trainId);
+      if (!t) return;
+      moveTrain(t, r.dest);
+      renderAll();
+    }, i * 300);
+  });
+  const n = routes.length;
+  plannedRoutes = {};
+  planningSelectedId = null;
+  addLog('move', `DISPATCHED ${n} planned routes`);
+  toast(`⚡ Dispatching ${n} trains!`);
+  // Stay in planning mode so user can plan next batch
+  renderAll();
+}
+
+function dispatchSingleRoute(trainId) {
+  const r = plannedRoutes[trainId];
+  if (!r) return;
+  const t = trains.find(x => x.id === trainId);
+  if (!t) return;
+  // clear ghost for this train
+  const svg = document.getElementById('pathSvg');
+  if (svg) svg.querySelectorAll(`[data-ghost="${trainId}"]`).forEach(e => e.remove());
+  delete plannedRoutes[trainId];
+  moveTrain(t, r.dest);
+  renderAll();
+  toast(`⚡ ${t.name} dispatched → ${r.dest}`);
+}
+
+// Draw a ghost (preview) path on the SVG
+function drawGhostPath(_, route) {
+  if (!route) return;
+  const svg = document.getElementById('pathSvg');
+  if (!svg) return;
+  // remove old ghost for this train
+  svg.querySelectorAll(`[data-ghost="${route.trainId}"]`).forEach(e => e.remove());
+
+  const points = route.path.map(loc => getNodeCenter(loc)).filter(Boolean);
+  if (points.length < 2) return;
+
+  // Ghost line segments
+  for (let i = 0; i < points.length - 1; i++) {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', points[i].x);   line.setAttribute('y1', points[i].y);
+    line.setAttribute('x2', points[i+1].x); line.setAttribute('y2', points[i+1].y);
+    line.setAttribute('stroke', route.color);
+    line.setAttribute('stroke-width', '2.5');
+    line.setAttribute('data-ghost', route.trainId);
+    line.classList.add('path-line', 'path-line-ghost');
+    svg.appendChild(line);
+  }
+
+  // Waypoint dots
+  route.path.forEach((loc, i) => {
+    const p = points[i];
+    if (!p) return;
+    const isOrigin = i === 0;
+    const isDest   = i === route.path.length - 1;
+    const isBlocked = route.blocked && loc === route.blockedAt;
+    const dotColor = isBlocked ? '#f44' : route.color;
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', p.x); circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', isDest ? 8 : isBlocked ? 7 : isOrigin ? 5 : 4);
+    circle.setAttribute('fill', isDest || isBlocked ? dotColor : 'transparent');
+    circle.setAttribute('stroke', dotColor);
+    circle.setAttribute('stroke-width', isBlocked ? '3' : '2');
+    circle.setAttribute('opacity', isOrigin ? '0.3' : '0.8');
+    circle.setAttribute('data-ghost', route.trainId);
+    svg.appendChild(circle);
+
+    // Blocked node label
+    if (isBlocked) {
+      const warn = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      warn.setAttribute('x', p.x + 11);
+      warn.setAttribute('y', p.y - 10);
+      warn.setAttribute('fill', '#f44');
+      warn.setAttribute('font-size', '10');
+      warn.setAttribute('font-family', 'Share Tech Mono, monospace');
+      warn.setAttribute('opacity', '0.9');
+      warn.setAttribute('data-ghost', route.trainId);
+      warn.textContent = '⛔ BLOCKED';
+      svg.appendChild(warn);
+    }
+  });
+
+  // Train name label at destination
+  const destP = points[points.length - 1];
+  if (destP) {
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', destP.x + 11);
+    label.setAttribute('y', destP.y - 8);
+    label.setAttribute('fill', route.color);
+    label.setAttribute('font-size', '10');
+    label.setAttribute('font-family', 'Orbitron, monospace');
+    label.setAttribute('font-weight', '700');
+    label.setAttribute('opacity', '0.75');
+    label.setAttribute('data-ghost', route.trainId);
+    label.textContent = route.name + ' →';
+    svg.appendChild(label);
+  }
+}
+
+function redrawAllGhostPaths() {
+  // clear and redraw all ghost paths
+  const svg = document.getElementById('pathSvg');
+  if (svg) svg.querySelectorAll('[data-ghost]').forEach(e => e.remove());
+  Object.values(plannedRoutes).forEach(r => drawGhostPath(null, r));
+}
+
+function renderPlanPanel() {
+  const panel = document.getElementById('planPanel');
+  const list  = document.getElementById('planList');
+  const dBar  = document.getElementById('dispatchBar');
+  const dCount = document.getElementById('dispatchCount');
+  const routes = Object.values(plannedRoutes);
+
+  if (!planningMode && !routes.length) { panel.style.display = 'none'; return; }
+  panel.style.display = 'block';
+
+  if (!routes.length) {
+    list.innerHTML = '<div style="font-size:.58rem;color:var(--text);padding:8px 0;text-align:center;">No routes planned yet.<br>Select a train then click a node.</div>';
+    dBar.classList.remove('visible');
+    return;
+  }
+
+  dBar.classList.add('visible');
+  dCount.textContent = routes.length + ' route' + (routes.length !== 1 ? 's' : '') + ' staged';
+
+  // conflict detection: highlight paths that share intermediate nodes
+  const pathNodeSets = routes.map(r => new Set(r.path.slice(1, -1)));
+  function hasConflict(idx) {
+    for (let i = 0; i < pathNodeSets.length; i++) {
+      if (i === idx) continue;
+      for (const node of pathNodeSets[idx]) {
+        if (pathNodeSets[i].has(node)) return node;
+      }
+    }
+    return null;
+  }
+
+  list.innerHTML = routes.map((r, idx) => {
+    const pathConflict = hasConflict(idx);
+    const sigBlocked = r.blocked
+      ? `<div class="plan-route-conflict">🔴 No clear path — blocked at <strong>${r.blockedAt}</strong>. Train will wait.</div>`
+      : '';
+    const conflictHtml = (!r.blocked && pathConflict)
+      ? `<div class="plan-route-warning">⚠ Shares ${pathConflict} with another staged route</div>` : '';
+    const hopHtml = r.path.map((loc, i) => {
+      const isBlockedNode = r.blocked && loc === r.blockedAt;
+      const cls = i === 0 ? 'origin' : i === r.path.length - 1 ? 'dest' : '';
+      const blockStyle = isBlockedNode ? `background:rgba(255,68,68,.15);border-color:var(--red)!important;` : '';
+      return `<span class="plan-route-hop ${cls}" style="color:${r.color};border-color:${r.color}55;${blockStyle}">${isBlockedNode ? '🔴' : ''}${loc}</span>${i < r.path.length - 1 ? '<span style="color:var(--text);font-size:.5rem;margin:0 1px;">→</span>' : ''}`;
+    }).join('');
+    const cardBorder = r.blocked ? 'var(--red)' : r.color;
+    return `<div class="plan-route-card" style="border-left-color:${cardBorder};">
+      <div class="plan-route-card-header">
+        <span class="plan-route-name" style="color:${r.blocked ? 'var(--red)' : r.color};">${r.blocked ? '⚠ ' : ''}${r.name}</span>
+        <div style="display:flex;gap:4px;">
+          <button class="icon-btn" onclick="dispatchSingleRoute(${r.trainId})" style="color:var(--purple);border-color:var(--purple);" title="Dispatch this train">⚡</button>
+          <button class="icon-btn danger" onclick="cancelPlannedRoute(${r.trainId})" title="Cancel route">✕</button>
+        </div>
+      </div>
+      <div class="plan-route-path">${hopHtml}</div>
+      ${sigBlocked}${conflictHtml}
+    </div>`;
+  }).join('');
+}
+
+function renderAll() {
+  renderMap();
+  renderSidebar();
+  renderSignals();
+  renderStats();
+  renderAlerts();
+  renderLog();
+  renderJourneys();
+  renderPlanPanel();
+  redrawAllPaths();
+  redrawAllGhostPaths();
+}
+
+function renderMap() {
+  LOCS.forEach(loc => {
+    const el = document.getElementById('trains-' + loc);
+    if (el) el.innerHTML = '';
+  });
+  document.querySelectorAll('.node-box').forEach(n => {
+    n.classList.remove('drop-target','plan-target','plan-origin','plan-staged');
+  });
+
+  if (planningMode) {
+    // All nodes are potential destinations (except ones already staged as destination)
+    const stagedDests = new Set(Object.values(plannedRoutes).map(r => r.dest));
+    document.querySelectorAll('.node-box').forEach(n => {
+      if (!n.dataset.loc) return;
+      if (planningSelectedId) {
+        const t = trains.find(x => x.id === planningSelectedId);
+        if (t && n.dataset.loc !== t.loc) n.classList.add('plan-target');
+        if (t && n.dataset.loc === t.loc) n.classList.add('plan-origin');
+      }
+      if (stagedDests.has(n.dataset.loc)) {
+        n.classList.add('plan-staged');
+        // find which route is going here and use that train's color
+        const r = Object.values(plannedRoutes).find(r => r.dest === n.dataset.loc);
+        if (r) n.style.outlineColor = r.color;
+      }
+    });
+  } else if (selectedId) {
+    const sel = trains.find(t => t.id === selectedId);
+    if (sel) {
+      document.querySelectorAll('.node-box').forEach(n => {
+        if (n.dataset.loc && n.dataset.loc !== sel.loc && signals[n.dataset.loc] !== 'red') {
+          n.classList.add('drop-target');
+        }
+      });
+    }
+  }
+
+  trains.forEach(t => {
+    const c = document.getElementById('trains-' + t.loc);
+    if (!c) return;
+    const chip = document.createElement('div');
+    const isSel = selectedId === t.id;
+    const isBulk = bulkSelected.includes(t.id);
+    const isPlanSel = planningMode && planningSelectedId === t.id;
+    const isPlanned = planningMode && !!plannedRoutes[t.id];
+    chip.className = 'train-chip'
+      + (isSel || isBulk || isPlanSel ? ' chip-selected' : '')
+      + (t.locked ? ' chip-locked' : '')
+      + (t.status === 'transit' ? ' chip-transit' : '');
+    chip.style.cssText = `color:${t.color};border-color:${t.color};background:${t.color}18;`;
+    if (isPlanSel) chip.style.cssText += `box-shadow:0 0 12px var(--purple);outline:1px solid var(--purple);`;
+    if (isPlanned) chip.style.cssText += `opacity:0.7;`;
+    chip.textContent = t.name + (isPlanned ? ' ✓' : '');
+    chip.title = planningMode
+      ? (isPlanned ? `${t.name} — route planned to ${plannedRoutes[t.id].dest}. Click to cancel.` : `${t.name} — click to plan route`)
+      : `${t.name} [${t.status.toUpperCase()}] — Click to select`;
+    if (t.priority === 'high') chip.style.boxShadow = `0 0 6px var(--red)`;
+    chip.onclick = e => { e.stopPropagation(); selectTrain(t.id, e); };
+    chip.ondblclick = e => { e.stopPropagation(); openDetail(t.id); };
+    c.appendChild(chip);
+  });
+}
+
+function renderSidebar() {
+  const query = document.getElementById('searchInput').value.toLowerCase();
+  const list = document.getElementById('trainList');
+  const filtered = trains.filter(t => t.name.toLowerCase().includes(query) || t.loc.toLowerCase().includes(query) || t.type.includes(query));
+
+  // bulk bar
+  const bb = document.getElementById('bulkBar');
+  if (bulkSelected.length > 0) { bb.classList.add('visible'); document.getElementById('bulkCount').textContent = bulkSelected.length; }
+  else bb.classList.remove('visible');
+
+  if (!filtered.length) {
+    list.innerHTML = trains.length
+      ? '<div style="font-size:.6rem;color:var(--text);text-align:center;padding:12px 0;">No results.</div>'
+      : '<div style="font-size:.6rem;color:var(--text);text-align:center;padding:16px 0;line-height:2;">No trains yet.<br>Add one above.</div>';
+    return;
+  }
+
+  list.innerHTML = '';
+  // sort by priority then name
+  const sorted = [...filtered].sort((a,b) => {
+    const po = {high:0,normal:1,low:2};
+    return po[a.priority] - po[b.priority] || a.name.localeCompare(b.name);
+  });
+
+  sorted.forEach(t => {
+    const isSel = selectedId === t.id;
+    const isBulk = bulkSelected.includes(t.id);
+    const card = document.createElement('div');
+    card.className = `train-card${isSel?' selected':''}${isBulk?' bulk-sel':''}${t.locked?' locked':''}`;
+    card.onclick = e => selectTrain(t.id, e);
+
+    const prioDot = `<div class="priority-dot p-${t.priority}" title="${t.priority}"></div>`;
+    const badgeCls = t.type === 'pax' ? 'badge-pax' : 'badge-cargo';
+    const badgeTxt = t.type === 'pax' ? 'PAX' : 'CGO';
+    const statusCls = `s-${t.status}`;
+    const statusTxt = t.status.toUpperCase();
+
+    const cargoBar = t.type === 'cargo' ? `
+      <div class="tc-cargo-bar">
+        <div class="tc-cargo-fill" style="width:${t.cargo||0}%;background:${t.cargo>80?'var(--red)':t.cargo>50?'var(--amber)':'var(--green)'}"></div>
+      </div>` : '';
+
+    const notesEl = t.notes ? `<div class="notes-area">${t.notes.substring(0,60)}${t.notes.length>60?'...':''}</div>` : '';
+
+    card.innerHTML = `
+      <div class="tc-header">
+        <div class="tc-color-bar" style="background:${t.color}"></div>
+        <div class="tc-info">
+          <div class="tc-name" id="tcname-${t.id}">${t.name}</div>
+          <div class="tc-meta">
+            ${prioDot}
+            <span class="badge ${badgeCls}">${badgeTxt}</span>
+            <span class="badge-status badge ${statusCls}">${statusTxt}</span>
+            ${t.locked ? '<span style="font-size:.5rem;color:var(--amber)">🔒</span>' : ''}
+          </div>
+        </div>
+      </div>
+      <div class="tc-loc"><span>LOC: </span>${t.loc}</div>
+      ${cargoBar}
+      ${notesEl}
+      <div class="tc-actions">
+        <span style="font-size:.5rem;color:var(--text);flex:1;">${isSel?'▶ SELECTED — click node':'Click to select'}</span>
+        <button class="icon-btn" onclick="event.stopPropagation();startRename(${t.id})" title="Rename">✎</button>
+        <button class="icon-btn${t.locked?' locked-btn':''}" onclick="event.stopPropagation();toggleLock(${t.id})" title="${t.locked?'Unlock':'Lock'}">${t.locked?'🔓':'🔒'}</button>
+        <button class="icon-btn" onclick="event.stopPropagation();openDetail(${t.id})" title="Details">⚙</button>
+        <button class="icon-btn" onclick="event.stopPropagation();openMoveModal(${t.id})" title="Move">→</button>
+        <button class="icon-btn danger" onclick="event.stopPropagation();removeTrain(${t.id})" title="Remove">✕</button>
+      </div>
+    `;
+    list.appendChild(card);
+  });
+}
+
+// ═══ HELPERS ═══
+function buildLocGrid(gridId, current, onSelect) {
+  const grid = document.getElementById(gridId);
+  grid.innerHTML = '';
+  LOCS.forEach(loc => {
+    const b = document.createElement('button');
+    b.className = 'loc-btn' + (loc === current ? ' is-current' : '');
+    b.textContent = loc;
+    b.onclick = () => {
+      if (loc === current) return;
+      grid.querySelectorAll('.loc-btn').forEach(x => x.classList.remove('chosen'));
+      b.classList.add('chosen');
+      onSelect(loc);
+    };
+    grid.appendChild(b);
+  });
+}
+
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function clearAllTrains() {
+  if (!trains.length) { toast('No trains to clear'); return; }
+  const n = trains.length;
+  Object.keys(activeJourneys).forEach(id => cancelJourney(parseInt(id)));
+  trains = []; selectedId = null; bulkSelected = [];
+  recalcAutoSignals();
+  renderSignals();
+  addLog('remove', `All ${n} trains removed`);
+  renderAll();
+  toast('All trains cleared');
+}
+
+function saveState() {
+  try {
+    const state = { trains, signals, logEntries: logEntries.slice(0,50), alerts: alerts.slice(0,20) };
+    localStorage.setItem('createTrainCC', JSON.stringify(state));
+    addLog('status', 'Network state SAVED');
+    toast('💾 State saved!');
+  } catch(e) { toast('Save failed: ' + e.message); }
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem('createTrainCC');
+    if (!raw) { toast('No saved state found'); return; }
+    const state = JSON.parse(raw);
+    trains = state.trains || [];
+    signals = state.signals || {};
+    logEntries = state.logEntries || [];
+    alerts = state.alerts || [];
+    // ensure all locs have signals
+    LOCS.forEach(l => { if (!signals[l]) signals[l] = 'green'; });
+    // fix uid counter
+    uid = trains.reduce((m,t) => Math.max(m, t.id), 0);
+    addLog('status', 'Network state LOADED');
+    renderAll();
+    toast('📂 State loaded!');
+  } catch(e) { toast('Load failed: ' + e.message); }
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.getElementById('tc-' + tab).classList.add('active');
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// close modal on backdrop click
+['moveModal','bulkModal','detailModal','signalModal'].forEach(id => {
+  document.getElementById(id).addEventListener('click', e => { if (e.target === document.getElementById(id)) closeModal(id); });
+});
+
+// Enter to add train
+document.getElementById('trainNameInput').addEventListener('keydown', e => { if (e.key === 'Enter') addTrain(); });
+
+// ESC: exit planning mode or deselect
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (planningMode) {
+      if (planningSelectedId) { planningSelectedId = null; renderAll(); toast('Train deselected — click another or press ESC again to exit planning'); }
+      else { exitPlanningMode(); toast('Planning mode exited'); }
+    } else if (selectedId) {
+      selectedId = null; renderAll();
+    }
+  }
+});
+
+// ═══ CLOCK + UPTIME ═══
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clockTime').textContent = now.toLocaleTimeString();
+  const up = Math.floor((Date.now() - startTime) / 1000);
+  const h = String(Math.floor(up/3600)).padStart(2,'0');
+  const m = String(Math.floor((up%3600)/60)).padStart(2,'0');
+  const s = String(up%60).padStart(2,'0');
+  document.getElementById('uptimeEl').textContent = `UPTIME: ${h}:${m}:${s}`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ═══ STARTUP ═══
+addLog('status', 'Command Centre initialised — all systems nominal');
+addAlert('ok', 'System Online', 'Train Command Centre v2 ready. All signals GREEN.');
+renderAll();
+
+// try auto-load
+try {
+  const raw = localStorage.getItem('createTrainCC');
+  if (raw) {
+    const state = JSON.parse(raw);
+    if (state.trains && state.trains.length) {
+      trains = state.trains;
+      signals = state.signals || {};
+      LOCS.forEach(l => { if (!signals[l]) signals[l] = 'green'; });
+      uid = trains.reduce((m,t) => Math.max(m,t.id),0);
+      recalcAutoSignals();
+      addLog('status', `Auto-loaded ${trains.length} trains from saved state`);
+      renderAll();
+      toast('📂 Previous session restored');
+    }
+  }
+} catch(e) {}
+</script>
+</body>
+</html>
